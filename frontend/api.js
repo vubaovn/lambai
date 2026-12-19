@@ -1,20 +1,17 @@
 /**
- * Làm Bài VB — API Client (Option A Render Free wake/poll/resume standard)
- * Synced with TRONDE VB rules:
- * - 10-minute _lastServerOkAt warm window skips /api/health
- * - GET /api/health (75s cap) wakes cold Render Free instance
- * - Never blindly retry large POST 4x on 4G: on 502/503/504/timeout, re-wake once and retry POST at most once
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d3)
+ * - Edge API (same-origin Cloudflare Pages Functions + D1): 100% student traffic + teacher results (0s cold start, 24/7)
+ * - Parser API (Render lambai-api): ONLY used when teacher uploads a .docx file to parse (with Option A wake/poll/resume)
  */
 (function (global) {
   "use strict";
 
-  const DEFAULT_API = (location.hostname === "localhost" || location.hostname === "127.0.0.1")
-    ? "http://127.0.0.1:8000"
-    : "https://lambai-api.onrender.com";
+  const isLocal = (location.hostname === "localhost" || location.hostname === "127.0.0.1");
+  const EDGE_BASE = (localStorage.getItem("lambai_edge_override") || (isLocal ? "http://127.0.0.1:8000" : "")).replace(/\/+$/, "");
+  const PARSER_BASE = (localStorage.getItem("lambai_parser_override") || (isLocal ? "http://127.0.0.1:8000" : "https://lambai-api.onrender.com")).replace(/\/+$/, "");
 
-  const API_BASE = (localStorage.getItem("lambai_api_override") || DEFAULT_API).replace(/\/+$/, "");
   const WARM_WINDOW_MS = 10 * 60 * 1000;
-  let _lastServerOkAt = 0;
+  let _lastParserOkAt = 0;
   let _wakePromise = null;
 
   function fetchWithTimeout(url, opts, timeoutMs) {
@@ -24,32 +21,29 @@
     return fetch(url, merged).finally(() => clearTimeout(timer));
   }
 
-  async function ensureServerAwake(onStatus) {
-    if (Date.now() - _lastServerOkAt < WARM_WINDOW_MS) {
-      return true;
-    }
+  // Wake Render ONLY when teacher uploads a .docx file
+  async function ensureParserAwake(onStatus) {
+    if (Date.now() - _lastParserOkAt < WARM_WINDOW_MS) return true;
     if (_wakePromise) return _wakePromise;
 
     _wakePromise = (async () => {
       if (typeof onStatus === "function") {
-        onStatus("Đang kết nối máy chủ chấm bài (có thể mất 20–40 giây nếu máy chủ vừa nghỉ)...");
+        onStatus("Đang đánh thức máy chủ đọc đề .docx trên Render (chỉ cần lúc giáo viên tải đề, tối đa 30–50 giây)...");
       }
       const deadline = Date.now() + 75000;
       let delay = 2000;
       while (Date.now() < deadline) {
         try {
-          const resp = await fetchWithTimeout(`${API_BASE}/api/health`, { method: "GET" }, 12000);
+          const resp = await fetchWithTimeout(`${PARSER_BASE}/api/health`, { method: "GET" }, 12000);
           if (resp.ok) {
-            _lastServerOkAt = Date.now();
+            _lastParserOkAt = Date.now();
             return true;
           }
-        } catch (_) {
-          // wait and retry lightweight health ping
-        }
+        } catch (_) {}
         await new Promise((r) => setTimeout(r, delay));
         delay = Math.min(delay + 2000, 6000);
       }
-      throw new Error("Máy chủ phản hồi chậm. Vui lòng thử lại sau vài giây.");
+      throw new Error("Máy chủ đọc đề .docx phản hồi chậm. Vui lòng thử lại sau vài giây.");
     })().finally(() => {
       _wakePromise = null;
     });
@@ -57,22 +51,43 @@
     return _wakePromise;
   }
 
-  async function apiRequest(path, opts, onStatus) {
-    await ensureServerAwake(onStatus);
-    const url = `${API_BASE}${path}`;
-    const timeoutMs = (opts && opts.timeoutMs) || 35000;
+  // Fast Cloudflare Edge request (students + teacher management — zero Render needed)
+  async function apiRequest(path, opts) {
+    const url = `${EDGE_BASE}${path}`;
+    const timeoutMs = (opts && opts.timeoutMs) || 20000;
+    const reqOpts = Object.assign({}, opts || {});
+    delete reqOpts.timeoutMs;
+    const resp = await fetchWithTimeout(url, reqOpts, timeoutMs);
+    if (!resp.ok) {
+      let msg = `Lỗi máy chủ (${resp.status})`;
+      try {
+        const j = await resp.json();
+        if (j && j.detail) msg = j.detail;
+      } catch (_) {}
+      const err = new Error(msg);
+      err.status = resp.status;
+      throw err;
+    }
+    return resp;
+  }
+
+  // Render Parser request (ONLY for teacher .docx upload)
+  async function parserRequest(path, opts, onStatus) {
+    await ensureParserAwake(onStatus);
+    const url = `${PARSER_BASE}${path}`;
+    const timeoutMs = (opts && opts.timeoutMs) || 60000;
     const reqOpts = Object.assign({}, opts || {});
     delete reqOpts.timeoutMs;
 
     async function doFetch() {
       const resp = await fetchWithTimeout(url, reqOpts, timeoutMs);
       if (resp.status === 502 || resp.status === 503 || resp.status === 504) {
-        const err = new Error("SERVER_WAKING");
+        const err = new Error("PARSER_WAKING");
         err.transient = true;
         throw err;
       }
       if (!resp.ok) {
-        let msg = `Lỗi máy chủ (${resp.status})`;
+        let msg = `Lỗi đọc đề (${resp.status})`;
         try {
           const j = await resp.json();
           if (j && j.detail) msg = j.detail;
@@ -81,7 +96,7 @@
         err.status = resp.status;
         throw err;
       }
-      _lastServerOkAt = Date.now();
+      _lastParserOkAt = Date.now();
       return resp;
     }
 
@@ -89,15 +104,14 @@
       return await doFetch();
     } catch (err) {
       if (err && (err.transient || err.name === "AbortError")) {
-        _lastServerOkAt = 0;
-        await ensureServerAwake(onStatus);
+        _lastParserOkAt = 0;
+        await ensureParserAwake(onStatus);
         return await doFetch();
       }
       throw err;
     }
   }
 
-  // Ecosystem hidden #versionPill (triple-click within 700ms reveals v-b-d for 5s)
   function initVersionPill(label, versionTag) {
     const pill = document.getElementById("versionPill");
     const txt = document.getElementById("versionPillText");
@@ -134,9 +148,10 @@
   }
 
   global.LambaiAPI = {
-    API_BASE,
-    ensureServerAwake,
+    EDGE_BASE,
+    PARSER_BASE,
     apiRequest,
+    parserRequest,
     initVersionPill,
     renderMathIn,
   };

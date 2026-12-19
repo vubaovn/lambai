@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d1");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d3");
 
   const TOKEN_KEY = "lambai_admin_token_v1";
   let authToken = sessionStorage.getItem(TOKEN_KEY) || "";
@@ -125,7 +125,7 @@
     const fd = new FormData();
     fd.append("file", f);
     try {
-      const resp = await API.apiRequest("/api/admin/exams/parse-docx", {
+      const resp = await API.parserRequest("/api/admin/exams/parse-docx", {
         method: "POST",
         headers: authHeaders(),
         body: fd,
@@ -356,9 +356,9 @@
   async function downloadExcel() {
     if (!activeResults) return;
     const code = activeResults.exam.code;
-    setBanner("Đang tạo tệp Excel (.xlsx)...", "info");
+    setBanner("Đang tải bảng điểm Excel (.csv)...", "info");
     try {
-      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/export.xlsx`, {
+      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/export.csv`, {
         method: "GET",
         headers: authHeaders(),
         timeoutMs: 60000,
@@ -367,7 +367,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `ket_qua_${code}.xlsx`;
+      a.download = `ket_qua_${code}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       setBanner("", "info");
