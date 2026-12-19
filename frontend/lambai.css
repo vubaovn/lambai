@@ -1,4 +1,5 @@
-/* Làm Bài VB (lambai.chamthi.io.vn) — CSS nghiệp vụ riêng (toàn bộ vỏ giao diện dùng từ cdn.chamthi.io.vn/shell/vb-shell.v1.css) */
+/* Làm Bài VB (lambai.chamthi.io.vn) — CSS nền, chân trang chi tiết & nghiệp vụ riêng
+   (Toàn bộ thanh Topbar, Header, Menu tràn 2 tầng & khung 1500px dùng từ cdn.chamthi.io.vn/shell/vb-shell.v1.css) */
 :root {
   --lb-primary: var(--vb-purple, #5000ff);
   --lb-primary-hover: var(--vb-purple-dark, #3b00b8);
@@ -11,11 +12,47 @@
   --lb-err-bg: #fee2e2;
   --lb-warn: #92400e;
   --lb-warn-bg: #fef3c7;
-  --lb-border: var(--vb-border, #d6c8b6);
-  --lb-bg: var(--vb-bg-page, #ebe3d7);
-  --lb-card: var(--vb-bg-cream, #f9f6f0);
-  --lb-text: var(--vb-text-main, #1c1917);
-  --lb-muted: var(--vb-text-muted, #57534e);
+  --lb-border: #d6c8b6;
+  --lb-bg: #ebe3d7;
+  --lb-card: #f9f6f0;
+  --lb-text: #1c1917;
+  --lb-muted: #57534e;
+}
+
+html, body {
+  overflow-x: clip;
+  max-width: 100vw;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--lb-bg);
+  background-image: linear-gradient(180deg, #dfd5c8 0%, #ebe3d7 420px, #f2ece3 100%);
+  color: var(--lb-text);
+  line-height: 1.55;
+}
+
+/* Chữ thương hiệu & mô tả topbar (vb-shell.v1.css chỉ khóa khung logo & thanh nền) */
+.topbar-desc { color: #cbd5e1; font-size: 12px; }
+.vb-brand-title { font-size: 15px; font-weight: 800; letter-spacing: 0.3px; line-height: 1.1; color: #ffffff; }
+.vb-brand-sub { font-size: 10px; color: #ddd6fe; font-weight: 500; }
+
+/* Đệm thẻ trên PC (di động <= 768px do vb-shell.v1.css tự co về 10px 6px) */
+main#top .vb-card {
+  background: var(--lb-card);
+  border-color: var(--lb-border);
+  padding: 18px 20px;
+  margin-bottom: 12px;
+}
+main#top .vb-card h2,
+main#top .vb-card h3 {
+  margin: 0 0 10px;
+  color: var(--lb-text);
+  font-weight: 800;
 }
 
 /* === THANH LỘ TRÌNH 3 BƯỚC === */
@@ -326,6 +363,70 @@
   .lb-inner-panel, .lb-hero-body { padding: 10px 8px; }
   .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4 { grid-template-columns: 1fr; }
   .lb-q-item { padding: 9px 8px; }
+}
+
+
+/* === CHI TIẾT CHÂN TRANG (vb-shell.v1.css chỉ đặt màu nền .vb-footer & .vb-footer-bottom) === */
+.vb-footer { margin-top: auto; }
+.vb-footer-top {
+  padding: 20px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.vb-footer-brand { display: flex; align-items: center; gap: 12px; }
+.vb-footer-logo-img {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: #ffffff;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+}
+.vb-footer-title { font-weight: 800; color: #ffffff; font-size: 14px; }
+.vb-footer-sub { font-size: 12px; color: #cbd5e1; }
+.vb-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.vb-footer-links a {
+  color: #fde68a;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.vb-footer-links a:hover { color: #ffffff; }
+.vb-footer-links .sep { opacity: 0.4; }
+.vb-footer-bottom { padding: 11px 0; }
+.vb-footer-bottom-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+@media (max-width: 768px) {
+  .vb-footer-top,
+  .vb-footer-brand,
+  .vb-footer-bottom-inner {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+  }
+  .vb-footer-links { justify-content: center; text-align: center; }
 }
 
 /* === PRINT / EXPORT PDF === */

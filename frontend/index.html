@@ -14,13 +14,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d18" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d19" />
   <style id="ctMenuPriorityStyles">
-    /* VBLayoutEngine CSS loaded from cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v10b1d18 */
+    /* VBLayoutEngine CSS loaded from cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v10b1d19 */
   </style>
-  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v10b1d18" />
+  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v10b1d19" />
 </head>
-<body id="top">
+<body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm TN VB -->
   <div class="vb-topbar no-print">
     <div class="vb-container vb-topbar-inner">
@@ -28,7 +28,7 @@
         <span class="vb-status-pill" id="versionPill" title="LÀM BÀI VB">
           <i class="fas fa-bolt"></i> <span id="versionPillText">LÀM BÀI VB</span>
         </span>
-        <span class="topbar-desc">Làm bài trắc nghiệm trực tuyến — Đồng bộ đề Word TRONDE &amp; Chấm TN VB</span>
+        <span class="topbar-desc vb-topbar-hide-sm">Làm bài trắc nghiệm trực tuyến — Đồng bộ đề Word TRONDE &amp; Chấm TN VB</span>
       </div>
       <div class="vb-topbar-right">
         <a href="https://zalo.me/g/8vanhlxkwuwbrzn88hrn" target="_blank" rel="noopener noreferrer">
@@ -42,7 +42,7 @@
   <header class="vb-header no-print">
     <div class="vb-container vb-header-inner">
       <a href="./" class="vb-brand">
-        <img src="https://cdn.chamthi.io.vn/logos/lambai.svg" alt="Logo Làm Bài VB" class="vb-brand-logo" fetchpriority="high" />
+        <img src="https://cdn.chamthi.io.vn/logos/lambai.svg" alt="Logo Làm Bài VB" class="vb-brand-logo" width="44" height="44" fetchpriority="high" />
         <div class="vb-brand-text">
           <div class="vb-brand-title">LÀM BÀI VB</div>
           <div class="vb-brand-sub">Thi &amp; Làm bài Online</div>
@@ -83,7 +83,7 @@
             </div>
           </div>
         </div>
-        <a data-vb-key="formudoc" href="https://doc.chamthi.io.vn/" class="vb-nav-btn vb-nav-teal vb-nav-link-gold">
+        <a data-vb-key="formudoc" href="https://doc.chamthi.io.vn/" class="vb-nav-btn vb-nav-formudoc vb-nav-link-gold">
           <i class="fas fa-file-word"></i> FormuDoc
         </a>
         <a data-vb-key="k4" href="https://tronde.chamthi.io.vn/tools" class="vb-nav-btn vb-nav-amber vb-nav-link-gold">
@@ -114,7 +114,7 @@
         <button data-vb-key="tronde" type="button" aria-expanded="false" id="ctMobileTronDeBtn" class="vb-nav-btn vb-nav-link-gold vb-drawer-sub-toggle" data-vb-sub="tronde">
           <i class="fas fa-random"></i> TRỘN ĐỀ <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
         </button>
-        <a data-vb-key="formudoc" href="https://doc.chamthi.io.vn/" class="vb-nav-btn vb-nav-teal vb-nav-link-gold">
+        <a data-vb-key="formudoc" href="https://doc.chamthi.io.vn/" class="vb-nav-btn vb-nav-formudoc vb-nav-link-gold">
           <i class="fas fa-file-word"></i> FormuDoc
         </a>
         <a data-vb-key="k4" href="https://tronde.chamthi.io.vn/tools" class="vb-nav-btn vb-nav-amber vb-nav-link-gold">
@@ -134,7 +134,7 @@
     </div>
   </header>
 
-  <main class="vb-container main-stack">
+  <main id="top" class="vb-container main-stack">
     <div id="statusBanner" class="lb-banner lb-banner-info hidden"></div>
 
     <!-- Màn hình 1: Nhập mã đề -->
@@ -263,7 +263,7 @@
   <footer class="vb-footer no-print">
     <div class="vb-container vb-footer-top">
       <div class="vb-footer-brand">
-        <img src="https://cdn.chamthi.io.vn/logos/lambai.svg" alt="Làm Bài VB" class="vb-footer-logo-img" />
+        <img src="https://cdn.chamthi.io.vn/logos/lambai.svg" alt="Làm Bài VB" class="vb-footer-logo-img" width="38" height="38" />
         <div>
           <div class="vb-footer-title">Làm Bài VB — Hệ sinh thái Chấm TN VB</div>
           <div class="vb-footer-sub">Phòng làm bài trắc nghiệm trực tuyến chuẩn cấu trúc GDPT 2018</div>
@@ -292,14 +292,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d18"></script>
-  <script src="app.js?v=v10b1d18"></script>
+  <script src="api.js?v=v10b1d19"></script>
+  <script src="app.js?v=v10b1d19"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI VB",
-      ADMIN_VBD: "v1.0-b1-d18",
+      ADMIN_VBD: "v1.0-b1-d19",
       HOLD_MS: 5000
     };
   </script>
