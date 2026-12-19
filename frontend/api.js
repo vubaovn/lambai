@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d10)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d11)
  */
 (function (global) {
   "use strict";
@@ -147,7 +147,7 @@
         const w = window.innerWidth;
         if (w === lastW) return;
         lastW = w;
-        if (w > 1024 && !drawer.classList.contains("hidden")) {
+        if (w > 1060 && !drawer.classList.contains("hidden")) {
           drawer.classList.add("hidden");
           btn.setAttribute("aria-expanded", "false");
         }

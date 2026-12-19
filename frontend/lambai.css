@@ -384,6 +384,7 @@ body {
   border: 1px solid var(--lb-border);
   border-radius: 7px;
   background: #fafbfc;
+  color: var(--lb-text);
   cursor: pointer;
   text-align: left;
   font-size: 14px;
@@ -419,6 +420,7 @@ body {
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   background: #ffffff;
+  color: var(--lb-text);
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
@@ -449,6 +451,7 @@ body {
   border-radius: 6px;
   border: 1px solid var(--lb-border);
   background: #f8fafc;
+  color: var(--lb-text);
   cursor: pointer;
 }
 .lb-bubble.done { background: var(--lb-primary); color: #ffffff; border-color: var(--lb-primary); }
@@ -517,6 +520,8 @@ body {
   .lb-version-pill { display: none; }
   .lb-container { padding: 0 3px; margin-top: 6px; }
   .lb-card { padding: 6px; border-radius: 8px; }
+  .lb-q-item { padding: 8px; margin-bottom: 8px; }
+  .lb-topbar-inner { gap: 6px; }
   .lb-exam-layout { grid-template-columns: 1fr; }
   .lb-sheet-sticky { position: static; max-height: none; }
   .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4, .lb-steps-row { grid-template-columns: 1fr; }
