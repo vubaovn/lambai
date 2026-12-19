@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d14)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d15)
  */
 (function (global) {
   "use strict";
@@ -109,6 +109,7 @@
   }
 
   function initVersionPill(label, versionTag) {
+    if (global.VB_APP_VERSION_CFG) return;
     const pill = document.getElementById("versionPill");
     const txt = document.getElementById("versionPillText");
     if (!pill || !txt) return;
@@ -130,8 +131,28 @@
     });
   }
 
+  // Chặn tuyệt đối popup mời tham gia nhóm Zalo (Zero-Idle-CPU: chỉ chạy 1 lần khi tải xong)
+  function suppressZaloPopup() {
+    const clean = () => {
+      const nodes = document.querySelectorAll('[id*="zalo" i], [class*="zalo" i]');
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (!el || el.closest(".vb-topbar, .vb-footer, .vb-header")) continue;
+        el.remove();
+      }
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", clean, { once: true });
+    } else {
+      clean();
+    }
+    window.addEventListener("load", clean, { once: true });
+  }
+
   // Zero-Idle-CPU mobile drawer & 2-tier subpanels (khớp 1-1 với thanh điều hướng PC, không popup Zalo)
   function initEcoNav() {
+    suppressZaloPopup();
+    if (global.VB_APP_VERSION_CFG) return;
     const btn = document.getElementById("vbMobileToggleBtn");
     const drawer = document.getElementById("vb-mobile-drawer");
     if (!btn || !drawer) return;

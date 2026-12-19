@@ -611,3 +611,6 @@ body {
   .vb-card { border: none; box-shadow: none; background: #ffffff; padding: 0; }
   .lb-print-page { page-break-after: always; }
 }
+
+/* Chặn hiển thị popup nhóm Zalo nếu có từ script ngoài */
+[id*="zalo-popup" i], [class*="zalo-popup" i], [id*="zaloModal" i], [class*="zalo-modal" i] { display: none !important; }
