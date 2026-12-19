@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d6");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d8");
 
   const els = {
     banner: document.getElementById("statusBanner"),
@@ -437,8 +437,16 @@
 
     if (kq) {
       setBanner("Đang tải phiếu kết quả...", "info");
+      const isGv = params.get("gv") === "1";
+      const adminTok = sessionStorage.getItem("lambai_admin_token_v1") || "";
+      const urlPath = (isGv && adminTok)
+        ? `/api/admin/exams/${encodeURIComponent(code)}/submissions/${encodeURIComponent(kq)}`
+        : `/api/exams/${encodeURIComponent(code)}/submissions/${encodeURIComponent(kq)}`;
+      const opts = (isGv && adminTok)
+        ? { method: "GET", headers: { Authorization: `Bearer ${adminTok}` } }
+        : { method: "GET" };
       try {
-        const resp = await API.apiRequest(`/api/exams/${encodeURIComponent(code)}/submissions/${encodeURIComponent(kq)}`, { method: "GET" }, (s) => setBanner(s, "info"));
+        const resp = await API.apiRequest(urlPath, opts);
         const data = await resp.json();
         setBanner("", "info");
         renderResultView(data);

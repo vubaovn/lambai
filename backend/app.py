@@ -1,6 +1,6 @@
 """
 Làm Bài VB — Backend API (lambai-vb-api.onrender.com)
-Version: v1.0-b1-d6
+Version: v1.0-b1-d8
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from docx_parser import parse_tronde_docx
 from storage import Storage
 
-APP_VERSION = "v1.0-b1-d6"
+APP_VERSION = "v1.0-b1-d8"
 ADMIN_PIN = os.getenv("ADMIN_PIN", "123456").strip()
 TOKEN_SECRET = os.getenv("TOKEN_SECRET", f"lambai-secret-{ADMIN_PIN}").encode("utf-8")
 
@@ -67,12 +67,13 @@ def _verify_token(authorization: Optional[str] = Header(default=None)) -> bool:
     raw = authorization.split(" ", 1)[1].strip()
     if "." not in raw:
         raise HTTPException(status_code=401, detail="Phiên đăng nhập không hợp lệ.")
-    ts_str, sig = raw.split(".", 1)
-    expected = hmac.new(TOKEN_SECRET, ts_str.encode("utf-8"), hashlib.sha256).hexdigest()
+    payload, sig = raw.rsplit(".", 1)
+    expected = hmac.new(TOKEN_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected):
         raise HTTPException(status_code=401, detail="Phiên đăng nhập không hợp lệ.")
+    ts_part = payload.split(":", 1)[0]
     try:
-        age = time.time() - int(ts_str)
+        age = time.time() - int(ts_part)
     except ValueError:
         raise HTTPException(status_code=401, detail="Phiên đăng nhập không hợp lệ.")
     if age > 86400 * 7:
@@ -142,8 +143,14 @@ def grade_submission(exam: Dict[str, Any], student_answers: Dict[str, Any]) -> D
                     "correct": bool(corr_val),
                     "is_correct": sub_ok,
                 }
-            scale_idx = min(correct_cnt, len(p2_scale) - 1)
-            pts = p2_pts * float(p2_scale[scale_idx])
+            p2_abs = scoring.get("p2_pts_by_correct")
+            if isinstance(p2_abs, list) and len(p2_abs) >= 5:
+                pts = float(p2_abs[min(correct_cnt, len(p2_abs) - 1)])
+                q_max_pts = float(p2_abs[-1])
+            else:
+                scale_idx = min(correct_cnt, len(p2_scale) - 1)
+                pts = p2_pts * float(p2_scale[scale_idx])
+                q_max_pts = p2_pts
             score_p2 += pts
             details[qid] = {
                 "part": 2,
@@ -153,7 +160,7 @@ def grade_submission(exam: Dict[str, Any], student_answers: Dict[str, Any]) -> D
                 "total_items": len(correct_map),
                 "is_correct": (correct_cnt == len(correct_map) and len(correct_map) > 0),
                 "score": round(pts, 4),
-                "max_score": round(p2_pts, 4),
+                "max_score": round(q_max_pts, 4),
             }
         elif part == 3:
             correct = str(key.get("part3", {}).get(qid, "")).strip()
@@ -429,6 +436,16 @@ def get_admin_results(code: str, _: bool = Depends(_verify_token)):
         "submissions": subs,
         "question_stats": q_stats,
     }
+
+
+@app.get("/api/admin/exams/{code}/submissions/{sub_id}")
+def get_admin_submission_full(code: str, sub_id: str, _: bool = Depends(_verify_token)):
+    ex = store.get_exam(code.strip().lower())
+    sub = store.get_submission(sub_id.strip().lower())
+    if not ex or not sub or sub["exam_code"] != ex["code"]:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu kết quả.")
+    forced_ex = {**ex, "result_mode": "immediate"}
+    return _format_student_result(forced_ex, sub)
 
 
 @app.get("/api/admin/exams/{code}/export.xlsx")

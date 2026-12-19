@@ -2,10 +2,15 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d6");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d8");
 
   const TOKEN_KEY = "lambai_admin_token_v1";
+  const ROLE_KEY = "lambai_admin_role_v1";
+  const USER_KEY = "lambai_admin_user_v1";
   let authToken = sessionStorage.getItem(TOKEN_KEY) || "";
+  let authRole = sessionStorage.getItem(ROLE_KEY) || "super";
+  let authUser = sessionStorage.getItem(USER_KEY) || "admin";
+  let loginMode = "super";
   let parsedExam = null;
   let activeResults = null;
   let activeModalSub = null;
@@ -14,14 +19,34 @@
     banner: document.getElementById("adminBanner"),
     viewLogin: document.getElementById("viewLogin"),
     viewDashboard: document.getElementById("viewDashboard"),
+    loginModeSuper: document.getElementById("loginModeSuper"),
+    loginModeTeacher: document.getElementById("loginModeTeacher"),
+    loginBoxSuper: document.getElementById("loginBoxSuper"),
+    loginBoxTeacher: document.getElementById("loginBoxTeacher"),
     inputPin: document.getElementById("inputPin"),
+    inputUser: document.getElementById("inputUser"),
+    inputPass: document.getElementById("inputPass"),
     btnLogin: document.getElementById("btnLogin"),
     btnLogout: document.getElementById("btnLogout"),
+    userRoleBadge: document.getElementById("userRoleBadge"),
     storageBadge: document.getElementById("storageBadge"),
     tabBtnUpload: document.getElementById("tabBtnUpload"),
     tabBtnManage: document.getElementById("tabBtnManage"),
+    tabBtnSuper: document.getElementById("tabBtnSuper"),
     tabUpload: document.getElementById("tabUpload"),
     tabManage: document.getElementById("tabManage"),
+    tabSuper: document.getElementById("tabSuper"),
+    btnSuperRefresh: document.getElementById("btnSuperRefresh"),
+    btnSuperBackup: document.getElementById("btnSuperBackup"),
+    superStatsGrid: document.getElementById("superStatsGrid"),
+    tNewUser: document.getElementById("tNewUser"),
+    tNewName: document.getElementById("tNewName"),
+    tNewSubj: document.getElementById("tNewSubj"),
+    tNewPass: document.getElementById("tNewPass"),
+    btnCreateTeacher: document.getElementById("btnCreateTeacher"),
+    teacherListBody: document.getElementById("teacherListBody"),
+    cleanDays: document.getElementById("cleanDays"),
+    heavyExamsBody: document.getElementById("heavyExamsBody"),
     inputDocx: document.getElementById("inputDocx"),
     btnParseDocx: document.getElementById("btnParseDocx"),
     parsedBox: document.getElementById("parsedBox"),
@@ -30,9 +55,19 @@
     cfgCode: document.getElementById("cfgCode"),
     cfgDuration: document.getElementById("cfgDuration"),
     cfgResultMode: document.getElementById("cfgResultMode"),
+    cfgN1: document.getElementById("cfgN1"),
+    cfgN2: document.getElementById("cfgN2"),
+    cfgN3: document.getElementById("cfgN3"),
     cfgP1: document.getElementById("cfgP1"),
-    cfgP2: document.getElementById("cfgP2"),
+    cfgP2_1: document.getElementById("cfgP2_1"),
+    cfgP2_2: document.getElementById("cfgP2_2"),
+    cfgP2_3: document.getElementById("cfgP2_3"),
+    cfgP2_4: document.getElementById("cfgP2_4"),
     cfgP3: document.getElementById("cfgP3"),
+    sumP1Label: document.getElementById("sumP1Label"),
+    sumP2Label: document.getElementById("sumP2Label"),
+    sumP3Label: document.getElementById("sumP3Label"),
+    sumTotalLabel: document.getElementById("sumTotalLabel"),
     keyPreviewBox: document.getElementById("keyPreviewBox"),
     btnPublishExam: document.getElementById("btnPublishExam"),
     publishedLinkBox: document.getElementById("publishedLinkBox"),
@@ -73,29 +108,60 @@
     return Object.assign({ Authorization: `Bearer ${authToken}` }, extra || {});
   }
 
+  function applyRoleUI() {
+    const isSuper = authRole === "super";
+    els.tabBtnSuper.classList.toggle("hidden", !isSuper);
+    els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `GV: ${authUser}`;
+  }
+
   function switchTab(name) {
-    const isUp = name === "upload";
-    els.tabUpload.classList.toggle("hidden", !isUp);
-    els.tabManage.classList.toggle("hidden", isUp);
-    els.tabBtnUpload.classList.toggle("lb-btn-primary", isUp);
-    els.tabBtnManage.classList.toggle("lb-btn-primary", !isUp);
-    if (!isUp) loadExams();
+    els.tabUpload.classList.toggle("hidden", name !== "upload");
+    els.tabManage.classList.toggle("hidden", name !== "manage");
+    els.tabSuper.classList.toggle("hidden", name !== "super");
+    els.tabBtnUpload.classList.toggle("lb-btn-primary", name === "upload");
+    els.tabBtnManage.classList.toggle("lb-btn-primary", name === "manage");
+    els.tabBtnSuper.classList.toggle("lb-btn-primary", name === "super");
+    if (name === "manage") loadExams();
+    if (name === "super") loadSuperPanel();
+  }
+
+  function setLoginMode(mode) {
+    loginMode = mode;
+    const isSup = mode === "super";
+    els.loginBoxSuper.classList.toggle("hidden", !isSup);
+    els.loginBoxTeacher.classList.toggle("hidden", isSup);
+    els.loginModeSuper.classList.toggle("lb-btn-primary", isSup);
+    els.loginModeTeacher.classList.toggle("lb-btn-primary", !isSup);
   }
 
   async function doLogin() {
-    const pin = els.inputPin.value.trim();
-    if (!pin) return;
+    let payload = {};
+    if (loginMode === "super") {
+      const pin = els.inputPin.value.trim();
+      if (!pin) return;
+      payload = { pin };
+    } else {
+      const username = els.inputUser.value.trim();
+      const password = els.inputPass.value.trim();
+      if (!username || !password) return;
+      payload = { username, password };
+    }
     setBanner("Đang đăng nhập...", "info");
     try {
       const resp = await API.apiRequest("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin }),
-      }, (s) => setBanner(s, "info"));
+        body: JSON.stringify(payload),
+      });
       const data = await resp.json();
       authToken = data.token;
+      authRole = data.role || "super";
+      authUser = data.username || "admin";
       sessionStorage.setItem(TOKEN_KEY, authToken);
+      sessionStorage.setItem(ROLE_KEY, authRole);
+      sessionStorage.setItem(USER_KEY, authUser);
       updateStorageBadge(data.storage);
+      applyRoleUI();
       setBanner("", "info");
       els.viewLogin.classList.add("hidden");
       els.viewDashboard.classList.remove("hidden");
@@ -141,6 +207,28 @@
     }
   }
 
+  function updateScorePreview() {
+    if (!parsedExam) return;
+    const n1 = parsedExam.counts.part1;
+    const n2 = parsedExam.counts.part2;
+    const n3 = parsedExam.counts.part3;
+    const p1 = parseFloat(els.cfgP1.value) || 0;
+    const d4 = parseFloat(els.cfgP2_4.value) || 0;
+    const p3 = parseFloat(els.cfgP3.value) || 0;
+    const t1 = Math.round(n1 * p1 * 100) / 100;
+    const t2 = Math.round(n2 * d4 * 100) / 100;
+    const t3 = Math.round(n3 * p3 * 100) / 100;
+    const total = Math.round((t1 + t2 + t3) * 100) / 100;
+    els.sumP1Label.textContent = `${n1} x ${p1} = ${t1} điểm`;
+    els.sumP2Label.textContent = `${n2} x ${d4} = ${t2} điểm`;
+    els.sumP3Label.textContent = `${n3} x ${p3} = ${t3} điểm`;
+    els.sumTotalLabel.textContent = total;
+  }
+
+  [els.cfgP1, els.cfgP2_1, els.cfgP2_2, els.cfgP2_3, els.cfgP2_4, els.cfgP3].forEach((inp) => {
+    if (inp) inp.addEventListener("input", updateScorePreview);
+  });
+
   function renderParsedPreview() {
     els.parsedBox.classList.remove("hidden");
     els.publishedLinkBox.classList.add("hidden");
@@ -148,9 +236,17 @@
     const sc = parsedExam.scoring;
     els.parsedSummary.textContent = `Đã đọc thành công ${c.total} câu (Phần I: ${c.part1}, Phần II: ${c.part2}, Phần III: ${c.part3}) · ${parsedExam.stats.omml_count} công thức OMML · ${parsedExam.stats.media_count} hình/WMF · Tổng điểm: ${sc.max_score}.`;
     els.cfgTitle.value = parsedExam.title || "";
+    els.cfgN1.value = c.part1;
+    els.cfgN2.value = c.part2;
+    els.cfgN3.value = c.part3;
     els.cfgP1.value = sc.p1_per_q;
-    els.cfgP2.value = sc.p2_per_q;
+    const p2Max = sc.p2_per_q || 1;
+    els.cfgP2_1.value = Math.round(p2Max * 0.1 * 100) / 100;
+    els.cfgP2_2.value = Math.round(p2Max * 0.25 * 100) / 100;
+    els.cfgP2_3.value = Math.round(p2Max * 0.5 * 100) / 100;
+    els.cfgP2_4.value = Math.round(p2Max * 1.0 * 100) / 100;
     els.cfgP3.value = sc.p3_per_q;
+    updateScorePreview();
 
     let html = `<table class="lb-table"><thead><tr><th>Phần</th><th>Câu</th><th>Đáp án nhận diện</th></tr></thead><tbody>`;
     const key = parsedExam.answer_key;
@@ -182,15 +278,19 @@
     const n1 = parsedExam.counts.part1;
     const n2 = parsedExam.counts.part2;
     const n3 = parsedExam.counts.part3;
-    const p1 = parseFloat(els.cfgP1.value) || 0.25;
-    const p2 = parseFloat(els.cfgP2.value) || 1.0;
-    const p3 = parseFloat(els.cfgP3.value) || 0.5;
+    const p1 = parseFloat(els.cfgP1.value) || 0;
+    const d1 = parseFloat(els.cfgP2_1.value) || 0;
+    const d2 = parseFloat(els.cfgP2_2.value) || 0;
+    const d3 = parseFloat(els.cfgP2_3.value) || 0;
+    const d4 = parseFloat(els.cfgP2_4.value) || 0;
+    const p3 = parseFloat(els.cfgP3.value) || 0;
     const scoring = {
       p1_per_q: p1,
-      p2_per_q: p2,
-      p2_scale: [0.0, 0.1, 0.25, 0.5, 1.0],
+      p2_per_q: d4,
+      p2_pts_by_correct: [0, d1, d2, d3, d4],
+      p2_scale: d4 > 0 ? [0, d1 / d4, d2 / d4, d3 / d4, 1] : [0, 0.1, 0.25, 0.5, 1],
       p3_per_q: p3,
-      max_score: Math.round((n1 * p1 + n2 * p2 + n3 * p3) * 100) / 100,
+      max_score: Math.round((n1 * p1 + n2 * d4 + n3 * p3) * 100) / 100,
     };
 
     els.btnPublishExam.disabled = true;
@@ -243,14 +343,14 @@
 
   function renderExamList(exams) {
     if (!exams.length) {
-      els.examListBody.innerHTML = `<tr><td colspan="5" style="color:var(--lb-muted);">Chưa có đề nào. Hãy chuyển sang tab 1 để tải đề .docx lên.</td></tr>`;
+      els.examListBody.innerHTML = `<tr><td colspan="6" style="color:var(--lb-muted);">Chưa có đề nào. Hãy chuyển sang tab 1 để tải đề .docx lên.</td></tr>`;
       return;
     }
     els.examListBody.innerHTML = exams.map((ex) => {
       const link = `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(ex.code)}`;
       return `<tr>` +
         `<td><code>${escapeHtml(ex.code)}</code></td>` +
-        `<td><strong>${escapeHtml(ex.title)}</strong></td>` +
+        `<td><strong>${escapeHtml(ex.title)}</strong></td><td><code>${escapeHtml(ex.owner_id || 'admin')}</code></td>` +
         `<td><span class="lb-badge lb-badge-ok">${ex.submission_count} bài</span></td>` +
         `<td><select class="lb-select" style="min-width:170px;" data-mode-code="${escapeHtml(ex.code)}">` +
         `<option value="immediate"${ex.result_mode === "immediate" ? " selected" : ""}>Xem ngay + Đáp án</option>` +
@@ -296,7 +396,11 @@
         `<td><strong>${s.score_total}</strong> / ${exam.scoring.max_score}</td>` +
         `<td>${s.score_p1} / ${s.score_p2} / ${s.score_p3}</td>` +
         `<td style="font-size:12px;">${escapeHtml(s.submitted_at.replace("T", " ").replace("Z", ""))}</td>` +
-        `<td><button type="button" class="lb-btn lb-btn-sm" data-inspect-sub="${escapeHtml(s.id)}">Xem đúng/sai</button></td>` +
+        `<td class="lb-row">` +
+        `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-inspect-sub="${escapeHtml(s.id)}">Xem bài</button>` +
+        `<a class="lb-btn lb-btn-sm" style="text-decoration:none;" href="./?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}&gv=1" target="_blank" rel="noopener">Mở trang</a>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-copy="https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}">Copy link HS</button>` +
+        `</td>` +
         `</tr>`).join("");
     }
 
@@ -343,14 +447,70 @@
     return html;
   }
 
+  function buildFullStudentReviewHtml(exam, sub) {
+    const det = (sub.grading && sub.grading.details) || {};
+    const sols = exam.solutions || {};
+    const shareUrl = `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(sub.id)}`;
+    let html = `<div class="lb-card" style="background:#f8fafc;margin-bottom:10px;">` +
+      `<div class="lb-between">` +
+      `<div><strong>${escapeHtml(sub.student_name)}</strong>${sub.student_class ? " · Lớp " + escapeHtml(sub.student_class) : ""}${sub.student_sbd ? " · SBD " + escapeHtml(sub.student_sbd) : ""}` +
+      ` · Tổng: <strong style="color:var(--lb-primary);">${sub.score_total}/${exam.scoring.max_score}đ</strong> (P.I: ${sub.score_p1} · P.II: ${sub.score_p2} · P.III: ${sub.score_p3})</div>` +
+      `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(shareUrl)}">Copy link gửi HS</button>` +
+      `</div></div>`;
+
+    for (const q of (exam.questions || [])) {
+      const d = det[q.id] || {};
+      const cls = d.is_correct ? "is-ok" : "is-err";
+      const badge = d.is_correct
+        ? `<span class="lb-badge lb-badge-ok">Đúng (+${d.score}đ)</span>`
+        : `<span class="lb-badge lb-badge-err">Sai (+${d.score || 0}/${d.max_score || 0}đ)</span>`;
+      html += `<article class="lb-q-item ${cls}">`;
+      html += `<div class="lb-between" style="margin-bottom:6px;"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span>${badge}</div>`;
+      html += `<div class="lb-q-stem">${q.stem_html}</div>`;
+      if (q.part === 1) {
+        html += `<div class="lb-opts-p1">`;
+        ["A", "B", "C", "D"].forEach((letter) => {
+          if (q.options && q.options[letter] !== undefined) {
+            let st = "";
+            if (letter === d.correct) st = " correct";
+            else if (letter === d.chosen && letter !== d.correct) st = " wrong";
+            html += `<div class="lb-opt-btn${st}" style="cursor:default;"><span class="lb-opt-tag">${letter}.</span><span>${q.options[letter]}</span></div>`;
+          }
+        });
+        html += `</div><div style="margin-top:6px;font-size:13px;">HS chọn: <strong>${escapeHtml(d.chosen || "Bỏ trống")}</strong> · Đáp án đúng: <strong style="color:var(--lb-ok);">${escapeHtml(d.correct)}</strong></div>`;
+      } else if (q.part === 2) {
+        const items = d.items || {};
+        ["a", "b", "c", "d"].forEach((letter) => {
+          if (q.options && q.options[letter] !== undefined) {
+            const it = items[letter] || {};
+            const chTxt = it.chosen === true ? "Đ" : it.chosen === false ? "S" : "—";
+            const coTxt = it.correct ? "Đ" : "S";
+            const b = it.is_correct
+              ? `<span class="lb-badge lb-badge-ok">Đúng (${coTxt})</span>`
+              : `<span class="lb-badge lb-badge-err">Chọn ${chTxt} · Đáp án ${coTxt}</span>`;
+            html += `<div class="lb-tf-row"><div><strong>${letter})</strong> ${q.options[letter]}</div><div>${b}</div></div>`;
+          }
+        });
+      } else if (q.part === 3) {
+        html += `<div style="font-size:14px;">HS điền: <strong>${escapeHtml(d.chosen || "Bỏ trống")}</strong> · Đáp án đúng: <strong style="color:var(--lb-ok);">${escapeHtml(d.correct)}</strong></div>`;
+      }
+      if (sols[q.id]) {
+        html += `<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;color:var(--lb-accent);">Xem lời giải chi tiết</summary><div style="padding:8px 0;">${sols[q.id]}</div></details>`;
+      }
+      html += `</article>`;
+    }
+    return html;
+  }
+
   function inspectSubmission(subId) {
     if (!activeResults) return;
     const sub = activeResults.submissions.find((s) => s.id === subId);
     if (!sub) return;
     activeModalSub = sub;
     els.subModalTitle.textContent = `Bài làm: ${sub.student_name} (${sub.score_total}/${activeResults.exam.scoring.max_score}đ)`;
-    els.subModalBody.innerHTML = buildStudentSheetHtml(activeResults.exam, sub);
+    els.subModalBody.innerHTML = buildFullStudentReviewHtml(activeResults.exam, sub);
     els.subModal.classList.remove("hidden");
+    API.renderMathIn(els.subModalBody);
   }
 
   async function downloadExcel() {
@@ -460,7 +620,196 @@
     } catch (err) { setBanner(err.message, "err"); }
   });
 
+
+  function fmtKB(bytes) {
+    const b = Number(bytes || 0);
+    if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(b / 1024).toFixed(1)} KB`;
+  }
+
+  async function loadSuperPanel() {
+    if (authRole !== "super") return;
+    setBanner("Đang tải dữ liệu Quản trị tối cao...", "info");
+    try {
+      const [rStats, rTeachers] = await Promise.all([
+        API.apiRequest("/api/super/stats", { method: "GET", headers: authHeaders() }),
+        API.apiRequest("/api/super/teachers", { method: "GET", headers: authHeaders() }),
+      ]);
+      const st = await rStats.json();
+      const tc = await rTeachers.json();
+      setBanner("", "info");
+
+      const pct = ((st.total_bytes / st.quota_bytes) * 100).toFixed(3);
+      els.superStatsGrid.innerHTML =
+        `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">GIÁO VIÊN</div><div style="font-size:22px;font-weight:800;color:var(--lb-primary);">${st.teacher_count}</div></div>` +
+        `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">TỔNG SỐ ĐỀ</div><div style="font-size:22px;font-weight:800;">${st.exam_count}</div></div>` +
+        `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">TỔNG BÀI NỘP</div><div style="font-size:22px;font-weight:800;">${st.submission_count}</div></div>` +
+        `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">DUNG LƯỢNG D1</div><div style="font-size:18px;font-weight:800;color:var(--lb-accent);">${fmtKB(st.total_bytes)} / 5 GB (${pct}%)</div></div>`;
+
+      const list = tc.teachers || [];
+      if (!list.length) {
+        els.teacherListBody.innerHTML = `<tr><td colspan="6" style="color:var(--lb-muted);">Chưa có tài khoản giáo viên nào. Hãy tạo tài khoản ở khung trên.</td></tr>`;
+      } else {
+        els.teacherListBody.innerHTML = list.map((t) => `<tr>` +
+          `<td><code>${escapeHtml(t.username)}</code></td>` +
+          `<td><strong>${escapeHtml(t.full_name)}</strong></td>` +
+          `<td>${escapeHtml(t.subject)}</td>` +
+          `<td>${t.exam_count}</td>` +
+          `<td>${t.is_active ? '<span class="lb-badge lb-badge-ok">Đang mở</span>' : '<span class="lb-badge lb-badge-err">Đã khóa</span>'}</td>` +
+          `<td class="lb-row">` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-t-toggle="${escapeHtml(t.username)}" data-active="${t.is_active ? '1' : '0'}">${t.is_active ? "Khóa" : "Mở"}</button>` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-t-reset="${escapeHtml(t.username)}">Đổi MK</button>` +
+          `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-t-del="${escapeHtml(t.username)}">Xóa</button>` +
+          `</td></tr>`).join("");
+      }
+
+      const heavy = st.heavy_exams || [];
+      if (!heavy.length) {
+        els.heavyExamsBody.innerHTML = `<tr><td colspan="6" style="color:var(--lb-muted);">Chưa có đề nào trong hệ thống.</td></tr>`;
+      } else {
+        els.heavyExamsBody.innerHTML = heavy.map((h) => `<tr>` +
+          `<td><code>${escapeHtml(h.code)}</code></td>` +
+          `<td><strong>${escapeHtml(h.title)}</strong></td>` +
+          `<td><code>${escapeHtml(h.owner_id || "admin")}</code></td>` +
+          `<td>${fmtKB(h.exam_bytes)}</td>` +
+          `<td>${h.sub_count} bài (${fmtKB(h.sub_bytes)})</td>` +
+          `<td class="lb-row">` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-clear-subs="${escapeHtml(h.code)}">Dọn bài nộp</button>` +
+          `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(h.code)}">Xóa đề</button>` +
+          `</td></tr>`).join("");
+      }
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  async function createTeacher() {
+    const username = els.tNewUser.value.trim();
+    const full_name = els.tNewName.value.trim();
+    const subject = els.tNewSubj.value.trim();
+    const password = els.tNewPass.value.trim();
+    if (!username || !full_name || !password) {
+      setBanner("Vui lòng điền Tên đăng nhập, Họ tên và Mật khẩu giáo viên.", "warn");
+      return;
+    }
+    try {
+      await API.apiRequest("/api/super/teachers", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ username, full_name, subject, password }),
+      });
+      els.tNewUser.value = "";
+      els.tNewName.value = "";
+      els.tNewSubj.value = "";
+      els.tNewPass.value = "";
+      setBanner(`Đã tạo tài khoản giáo viên "${username}".`, "ok");
+      loadSuperPanel();
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  async function downloadBackup() {
+    setBanner("Đang tạo bản sao lưu JSON toàn hệ thống...", "info");
+    try {
+      const resp = await API.apiRequest("/api/super/backup.json", { method: "GET", headers: authHeaders(), timeoutMs: 60000 });
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `lambai_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setBanner("Đã tải xong bản sao lưu JSON.", "ok");
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  els.loginModeSuper.addEventListener("click", () => setLoginMode("super"));
+  els.loginModeTeacher.addEventListener("click", () => setLoginMode("teacher"));
+  els.inputPass.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+  els.tabBtnSuper.addEventListener("click", () => switchTab("super"));
+  els.btnSuperRefresh.addEventListener("click", loadSuperPanel);
+  els.btnSuperBackup.addEventListener("click", downloadBackup);
+  els.btnCreateTeacher.addEventListener("click", createTeacher);
+
+  document.addEventListener("click", async (ev) => {
+    const tTog = ev.target.closest("[data-t-toggle]");
+    if (tTog) {
+      const u = tTog.dataset.tToggle;
+      const isAct = tTog.dataset.active === "1";
+      try {
+        await API.apiRequest(`/api/super/teachers/${encodeURIComponent(u)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ is_active: !isAct }),
+        });
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const tRes = ev.target.closest("[data-t-reset]");
+    if (tRes) {
+      const u = tRes.dataset.tReset;
+      const np = prompt(`Nhập mật khẩu mới cho giáo viên "${u}" (tối thiểu 4 ký tự):`);
+      if (!np || np.trim().length < 4) return;
+      try {
+        await API.apiRequest(`/api/super/teachers/${encodeURIComponent(u)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ password: np.trim() }),
+        });
+        setBanner(`Đã đổi mật khẩu cho giáo viên "${u}".`, "ok");
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const tDel = ev.target.closest("[data-t-del]");
+    if (tDel) {
+      const u = tDel.dataset.tDel;
+      if (!confirm(`Xóa tài khoản giáo viên "${u}"? (Các đề đã tạo vẫn được giữ lại để Quản trị tối cao xử lý)`)) return;
+      try {
+        await API.apiRequest(`/api/super/teachers/${encodeURIComponent(u)}`, { method: "DELETE", headers: authHeaders() });
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const cBtn = ev.target.closest("[data-clean]");
+    if (cBtn) {
+      const action = cBtn.dataset.clean;
+      const days = parseInt(els.cleanDays.value, 10) || 90;
+      if (!confirm(`Xác nhận thực hiện dọn dẹp (${cBtn.textContent.trim()} — mốc ${days} ngày)? Dữ liệu đã xóa không thể khôi phục.`)) return;
+      try {
+        const resp = await API.apiRequest("/api/super/cleanup", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ action, days }),
+        });
+        const r = await resp.json();
+        setBanner(r.message, "ok");
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const csBtn = ev.target.closest("[data-clear-subs]");
+    if (csBtn) {
+      const code = csBtn.dataset.clearSubs;
+      if (!confirm(`Xóa toàn bộ bài nộp của đề "${code}" (vẫn giữ nguyên đề gốc)?`)) return;
+      try {
+        const resp = await API.apiRequest("/api/super/cleanup", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ action: "clear_exam_submissions", exam_code: code }),
+        });
+        const r = await resp.json();
+        setBanner(r.message, "ok");
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+    }
+  });
+
   if (authToken) {
+    applyRoleUI();
     els.viewLogin.classList.add("hidden");
     els.viewDashboard.classList.remove("hidden");
   }

@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Quản trị Giáo viên — Làm Bài VB</title>
-  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=b2d1">
+  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=b1d8">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="lambai.css?v=b1d6">
+  <link rel="stylesheet" href="lambai.css?v=b1d8">
 </head>
 <body>
   <header class="lb-topbar no-print">
@@ -32,13 +32,31 @@
   <main class="lb-container">
     <div id="adminBanner" class="lb-banner lb-banner-info hidden no-print"></div>
 
-    <!-- Đăng nhập PIN -->
-    <section id="viewLogin" class="lb-card no-print" style="max-width:420px;margin:32px auto;">
-      <h2>Đăng nhập Giáo viên</h2>
-      <p style="margin-top:0;font-size:14px;color:var(--lb-muted);">Nhập mã PIN quản trị (cấu hình trong biến môi trường <code>ADMIN_PIN</code> trên Render).</p>
-      <div style="margin-bottom:10px;">
-        <label class="lb-label" for="inputPin">Mã PIN</label>
-        <input id="inputPin" class="lb-input" type="password" placeholder="Nhập mã PIN">
+    <!-- Đăng nhập 2 cấp: Giáo viên & Quản trị tối cao -->
+    <section id="viewLogin" class="lb-card no-print" style="max-width:440px;margin:32px auto;">
+      <div class="lb-row" style="margin-bottom:12px;">
+        <button id="loginModeSuper" class="lb-btn lb-btn-primary lb-btn-sm" type="button" style="flex:1;">Quản trị tối cao</button>
+        <button id="loginModeTeacher" class="lb-btn lb-btn-sm" type="button" style="flex:1;">Tài khoản Giáo viên</button>
+      </div>
+      <div id="loginBoxSuper">
+        <h2 style="margin-top:0;">Đăng nhập Quản trị tối cao</h2>
+        <p style="margin-top:0;font-size:13px;color:var(--lb-muted);">Quản lý toàn bộ đề, tạo tài khoản giáo viên và dọn dẹp CSDL D1.</p>
+        <div style="margin-bottom:10px;">
+          <label class="lb-label" for="inputPin">Mã PIN quản trị</label>
+          <input id="inputPin" class="lb-input" type="password" placeholder="Nhập mã PIN">
+        </div>
+      </div>
+      <div id="loginBoxTeacher" class="hidden">
+        <h2 style="margin-top:0;">Đăng nhập Giáo viên</h2>
+        <p style="margin-top:0;font-size:13px;color:var(--lb-muted);">Dùng tài khoản do Quản trị tối cao cấp để tạo đề và xem kết quả lớp mình.</p>
+        <div style="margin-bottom:10px;">
+          <label class="lb-label" for="inputUser">Tên đăng nhập</label>
+          <input id="inputUser" class="lb-input" type="text" placeholder="vd: gvtoan1" autocomplete="username">
+        </div>
+        <div style="margin-bottom:10px;">
+          <label class="lb-label" for="inputPass">Mật khẩu</label>
+          <input id="inputPass" class="lb-input" type="password" placeholder="Nhập mật khẩu" autocomplete="current-password">
+        </div>
       </div>
       <button id="btnLogin" class="lb-btn lb-btn-primary" style="width:100%;" type="button">Đăng nhập</button>
     </section>
@@ -48,10 +66,12 @@
       <div class="lb-card no-print">
         <div class="lb-between">
           <div class="lb-row">
-            <button id="tabBtnUpload" class="lb-btn lb-btn-primary" type="button">1. Tải đề .docx TRONDE &amp; Tạo link</button>
-            <button id="tabBtnManage" class="lb-btn" type="button">2. Quản lý đề &amp; Xem kết quả</button>
+            <button id="tabBtnUpload" class="lb-btn lb-btn-primary" type="button">1. Tải đề .docx &amp; Tạo link</button>
+            <button id="tabBtnManage" class="lb-btn" type="button">2. Quản lý đề &amp; Kết quả</button>
+            <button id="tabBtnSuper" class="lb-btn hidden" type="button">3. Quản trị tối cao</button>
           </div>
           <div class="lb-row">
+            <span id="userRoleBadge" class="lb-badge lb-badge-ok"></span>
             <span id="storageBadge" class="lb-badge lb-badge-ok"></span>
             <button id="btnLogout" class="lb-btn lb-btn-sm" type="button">Đăng xuất</button>
           </div>
@@ -96,18 +116,67 @@
             </div>
           </div>
 
-          <div class="lb-grid-3" style="margin-bottom:12px;">
-            <div>
-              <label class="lb-label" for="cfgP1">Điểm mỗi câu Phần I</label>
-              <input id="cfgP1" class="lb-input" type="number" step="0.05">
+          <div class="lb-card" style="background:#f8fafc;margin-bottom:12px;">
+            <div class="lb-between" style="margin-bottom:8px;">
+              <strong>• Phần 1 (nhiều lựa chọn)</strong>
+              <span id="sumP1Label" style="font-size:13px;color:var(--lb-muted);font-weight:600;">0 x 0.25 = 0 điểm</span>
             </div>
-            <div>
-              <label class="lb-label" for="cfgP2">Điểm tối đa mỗi câu Phần II</label>
-              <input id="cfgP2" class="lb-input" type="number" step="0.05">
+            <div class="lb-grid-2" style="margin-bottom:12px;">
+              <div>
+                <label class="lb-label" for="cfgN1">Số câu (tự nhận từ đề)</label>
+                <input id="cfgN1" class="lb-input" type="number" min="0" readonly style="background:#eef2f6;">
+              </div>
+              <div>
+                <label class="lb-label" for="cfgP1">Điểm mỗi câu</label>
+                <input id="cfgP1" class="lb-input" type="number" step="0.05" min="0">
+              </div>
             </div>
-            <div>
-              <label class="lb-label" for="cfgP3">Điểm mỗi câu Phần III</label>
-              <input id="cfgP3" class="lb-input" type="number" step="0.05">
+
+            <div class="lb-between" style="margin-bottom:8px;padding-top:10px;border-top:1px solid var(--lb-border);">
+              <strong>• Phần 2 (đúng/sai)</strong>
+              <span id="sumP2Label" style="font-size:13px;color:var(--lb-muted);font-weight:600;">0 x 1 = 0 điểm</span>
+            </div>
+            <div style="margin-bottom:8px;max-width:260px;">
+              <label class="lb-label" for="cfgN2">Số câu (tự nhận từ đề)</label>
+              <input id="cfgN2" class="lb-input" type="number" min="0" readonly style="background:#eef2f6;">
+            </div>
+            <div class="lb-grid-4" style="margin-bottom:12px;">
+              <div>
+                <label class="lb-label" for="cfgP2_1">Điểm đúng 1 ý</label>
+                <input id="cfgP2_1" class="lb-input" type="number" step="0.05" min="0" value="0.1">
+              </div>
+              <div>
+                <label class="lb-label" for="cfgP2_2">Điểm đúng 2 ý</label>
+                <input id="cfgP2_2" class="lb-input" type="number" step="0.05" min="0" value="0.25">
+              </div>
+              <div>
+                <label class="lb-label" for="cfgP2_3">Điểm đúng 3 ý</label>
+                <input id="cfgP2_3" class="lb-input" type="number" step="0.05" min="0" value="0.5">
+              </div>
+              <div>
+                <label class="lb-label" for="cfgP2_4">Điểm đúng 4 ý</label>
+                <input id="cfgP2_4" class="lb-input" type="number" step="0.05" min="0" value="1">
+              </div>
+            </div>
+
+            <div class="lb-between" style="margin-bottom:8px;padding-top:10px;border-top:1px solid var(--lb-border);">
+              <strong>• Phần 3 (điền số)</strong>
+              <span id="sumP3Label" style="font-size:13px;color:var(--lb-muted);font-weight:600;">0 x 0.5 = 0 điểm</span>
+            </div>
+            <div class="lb-grid-2" style="margin-bottom:10px;">
+              <div>
+                <label class="lb-label" for="cfgN3">Số câu (tự nhận từ đề)</label>
+                <input id="cfgN3" class="lb-input" type="number" min="0" readonly style="background:#eef2f6;">
+              </div>
+              <div>
+                <label class="lb-label" for="cfgP3">Điểm mỗi câu</label>
+                <input id="cfgP3" class="lb-input" type="number" step="0.05" min="0">
+              </div>
+            </div>
+
+            <div class="lb-between" style="padding-top:10px;border-top:1px solid var(--lb-border);">
+              <span style="font-size:13px;color:var(--lb-muted);">Thang điểm tự tính theo cấu hình trên</span>
+              <div style="font-size:18px;font-weight:800;color:var(--lb-accent);">Tổng điểm: <span id="sumTotalLabel">10</span></div>
             </div>
           </div>
 
@@ -134,6 +203,7 @@
                 <tr>
                   <th>Mã đề</th>
                   <th>Tên đề thi</th>
+                  <th>Giáo viên</th>
                   <th>Bài nộp</th>
                   <th>Chế độ xem KQ</th>
                   <th>Thao tác</th>
@@ -192,6 +262,97 @@
           <div id="printSheetsContainer"></div>
         </div>
       </div>
+
+      <!-- TAB 3: Quản trị tối cao (chỉ hiện với Super Admin) -->
+      <div id="tabSuper" class="hidden no-print">
+        <div class="lb-card">
+          <div class="lb-between" style="margin-bottom:10px;">
+            <h3 style="margin:0;">Tình trạng Cơ sở dữ liệu Cloudflare D1</h3>
+            <div class="lb-row">
+              <button id="btnSuperRefresh" class="lb-btn lb-btn-sm" type="button">Cập nhật số liệu</button>
+              <button id="btnSuperBackup" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Sao lưu toàn hệ thống (.json)</button>
+            </div>
+          </div>
+          <div id="superStatsGrid" class="lb-grid-4"></div>
+        </div>
+
+        <div class="lb-card">
+          <h3>Quản lý tài khoản Giáo viên</h3>
+          <div class="lb-grid-4" style="margin-bottom:10px;">
+            <div>
+              <label class="lb-label" for="tNewUser">Tên đăng nhập *</label>
+              <input id="tNewUser" class="lb-input" type="text" placeholder="vd: gvtoan1">
+            </div>
+            <div>
+              <label class="lb-label" for="tNewName">Họ và tên *</label>
+              <input id="tNewName" class="lb-input" type="text" placeholder="Nguyễn Thị Lan">
+            </div>
+            <div>
+              <label class="lb-label" for="tNewSubj">Bộ môn / Tổ</label>
+              <input id="tNewSubj" class="lb-input" type="text" placeholder="Toán 11">
+            </div>
+            <div>
+              <label class="lb-label" for="tNewPass">Mật khẩu *</label>
+              <input id="tNewPass" class="lb-input" type="text" placeholder="Tối thiểu 4 ký tự">
+            </div>
+          </div>
+          <button id="btnCreateTeacher" class="lb-btn lb-btn-primary lb-btn-sm" type="button" style="margin-bottom:12px;">+ Tạo tài khoản giáo viên</button>
+          <div class="lb-table-wrap">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th>Tên đăng nhập</th>
+                  <th>Họ tên</th>
+                  <th>Bộ môn</th>
+                  <th>Số đề</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="teacherListBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="lb-card">
+          <h3>Trung tâm Dọn dẹp Dữ liệu dài hạn</h3>
+          <p style="margin-top:0;font-size:13px;color:var(--lb-muted);">Nên bấm <strong>Sao lưu toàn hệ thống (.json)</strong> trước khi thực hiện xóa hàng loạt.</p>
+          <div class="lb-row" style="margin-bottom:12px;">
+            <label class="lb-label" style="margin:0;" for="cleanDays">Mốc thời gian dọn:</label>
+            <select id="cleanDays" class="lb-select" style="max-width:200px;">
+              <option value="30">Cũ hơn 30 ngày</option>
+              <option value="90" selected>Cũ hơn 90 ngày (1 học kỳ)</option>
+              <option value="180">Cũ hơn 180 ngày</option>
+              <option value="365">Cũ hơn 365 ngày (1 năm học)</option>
+            </select>
+          </div>
+          <div class="lb-row">
+            <button type="button" class="lb-btn lb-btn-sm" data-clean="old_submissions">Dọn bài nộp cũ (giữ đề gốc)</button>
+            <button type="button" class="lb-btn lb-btn-sm" data-clean="empty_old_exams">Dọn đề nháp 0 bài nộp</button>
+            <button type="button" class="lb-btn lb-btn-sm" data-clean="orphan_submissions">Dọn bài nộp mồ côi</button>
+            <button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-clean="old_exams_and_subs">Dọn cả đề + bài nộp cũ</button>
+          </div>
+        </div>
+
+        <div class="lb-card">
+          <h3>Top đề chiếm dung lượng lớn nhất (để ưu tiên dọn khi cần)</h3>
+          <div class="lb-table-wrap">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th>Mã đề</th>
+                  <th>Tên đề</th>
+                  <th>Giáo viên</th>
+                  <th>Dung lượng đề</th>
+                  <th>Bài nộp</th>
+                  <th>Thao tác dọn</th>
+                </tr>
+              </thead>
+              <tbody id="heavyExamsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- Modal xem bài từng học sinh -->
@@ -210,7 +371,7 @@
   </main>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=b1d6"></script>
-  <script src="admin.js?v=b1d6"></script>
+  <script src="api.js?v=b1d8"></script>
+  <script src="admin.js?v=b1d8"></script>
 </body>
 </html>

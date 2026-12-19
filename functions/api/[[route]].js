@@ -1,15 +1,12 @@
 /**
- * Làm Bài VB — Cloudflare Pages Functions API (v1.0-b1-d6)
- * Handles 100% of Student Exam & Submission traffic + Teacher Exam/Result Management on Cloudflare Edge + D1.
- * Zero Render dependency for students (no cold starts, 24/7 availability).
- *
- * Required Cloudflare Pages Bindings & Env Vars:
- *   - D1 Database Binding: Variable name = DB (database: lambai_db)
- *   - Env Var: ADMIN_PIN (teacher login PIN)
- *   - Env Var: TOKEN_SECRET (shared with Render lambai-vb-api for parse-docx auth)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d8)
+ * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
+ * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
+ * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d6";
+const APP_VERSION = "v1.0-b1-d8";
+let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -35,6 +32,24 @@ function randomHex(byteLen) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashPassword(password, salt) {
+  const s = salt || randomHex(8);
+  const h = await sha256Hex(`${s}:${password}`);
+  return `${s}$${h}`;
+}
+
+async function verifyPassword(password, stored) {
+  if (!stored || !stored.includes("$")) return false;
+  const [salt, hash] = stored.split("$", 2);
+  const check = await sha256Hex(`${salt}:${password}`);
+  return check.length === hash.length && check === hash;
+}
+
 async function hmacSha256Hex(secret, message) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -54,27 +69,54 @@ function getSecrets(env) {
   return { pin, secret };
 }
 
-async function makeToken(env) {
+async function makeToken(env, role, username) {
   const { secret } = getSecrets(env);
   const ts = String(Math.floor(Date.now() / 1000));
-  const sig = await hmacSha256Hex(secret, ts);
-  return `${ts}.${sig}`;
+  const payload = `${ts}:${role}:${username}`;
+  const sig = await hmacSha256Hex(secret, payload);
+  return `${payload}.${sig}`;
 }
 
-async function verifyAdmin(request, env) {
+async function verifyAuth(request, env) {
   const auth = request.headers.get("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) return false;
+  if (!auth.startsWith("Bearer ")) return null;
   const raw = auth.slice(7).trim();
-  const dot = raw.indexOf(".");
-  if (dot <= 0) return false;
-  const tsStr = raw.slice(0, dot);
+  const dot = raw.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const payload = raw.slice(0, dot);
   const sig = raw.slice(dot + 1);
-  const ts = Number(tsStr);
-  if (!Number.isFinite(ts)) return false;
-  if (Math.floor(Date.now() / 1000) - ts > 86400 * 7) return false;
   const { secret } = getSecrets(env);
-  const expected = await hmacSha256Hex(secret, tsStr);
-  return sig.length === expected.length && sig === expected;
+  const expected = await hmacSha256Hex(secret, payload);
+  if (sig.length !== expected.length || sig !== expected) return null;
+
+  // Support both new "ts:role:username" and legacy "ts" tokens
+  const parts = payload.split(":");
+  const ts = Number(parts[0]);
+  if (!Number.isFinite(ts)) return null;
+  if (Math.floor(Date.now() / 1000) - ts > 86400 * 7) return null;
+  const role = parts[1] || "super";
+  const username = parts[2] || "admin";
+  return { role, username };
+}
+
+async function ensureSchema(db) {
+  if (_schemaReady) return;
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS teachers (
+      username TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      subject TEXT NOT NULL DEFAULT '',
+      pass_hash TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  try {
+    await db.prepare("ALTER TABLE exams ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'admin'").run();
+  } catch (_) {
+    // Column already exists
+  }
+  _schemaReady = true;
 }
 
 function normShortAnswer(val) {
@@ -88,13 +130,8 @@ function normShortAnswer(val) {
   return s.toLowerCase();
 }
 
-function round2(n) {
-  return Math.round(n * 100) / 100;
-}
-
-function round4(n) {
-  return Math.round(n * 10000) / 10000;
-}
+function round2(n) { return Math.round(n * 100) / 100; }
+function round4(n) { return Math.round(n * 10000) / 10000; }
 
 function gradeSubmission(exam, studentAnswers) {
   const scoring = exam.scoring || {};
@@ -120,13 +157,8 @@ function gradeSubmission(exam, studentAnswers) {
       const pts = isOk ? p1Pts : 0;
       scoreP1 += pts;
       details[qid] = {
-        part: 1,
-        number: q.number,
-        chosen,
-        correct,
-        is_correct: isOk,
-        score: round4(pts),
-        max_score: round4(p1Pts),
+        part: 1, number: q.number, chosen, correct, is_correct: isOk,
+        score: round4(pts), max_score: round4(p1Pts),
       };
     } else if (q.part === 2) {
       const correctMap = (key.part2 && key.part2[qid]) || {};
@@ -142,18 +174,16 @@ function gradeSubmission(exam, studentAnswers) {
         if (subOk) correctCnt += 1;
         subRes[k] = { chosen: chVal, correct: corrVal, is_correct: subOk };
       }
-      const scaleIdx = Math.min(correctCnt, p2Scale.length - 1);
-      const pts = p2Pts * Number(p2Scale[scaleIdx] || 0);
+      const p2Abs = Array.isArray(scoring.p2_pts_by_correct) ? scoring.p2_pts_by_correct : null;
+      const scaleIdx = Math.min(correctCnt, (p2Abs ? p2Abs.length : p2Scale.length) - 1);
+      const pts = p2Abs ? Number(p2Abs[scaleIdx] || 0) : p2Pts * Number(p2Scale[scaleIdx] || 0);
+      const qMaxPts = p2Abs ? Number(p2Abs[p2Abs.length - 1] || p2Pts) : p2Pts;
       scoreP2 += pts;
       details[qid] = {
-        part: 2,
-        number: q.number,
-        items: subRes,
-        correct_count: correctCnt,
-        total_items: keys.length,
+        part: 2, number: q.number, items: subRes,
+        correct_count: correctCnt, total_items: keys.length,
         is_correct: keys.length > 0 && correctCnt === keys.length,
-        score: round4(pts),
-        max_score: round4(p2Pts),
+        score: round4(pts), max_score: round4(qMaxPts),
       };
     } else if (q.part === 3) {
       const correct = String((key.part3 && key.part3[qid]) || "").trim();
@@ -162,13 +192,8 @@ function gradeSubmission(exam, studentAnswers) {
       const pts = isOk ? p3Pts : 0;
       scoreP3 += pts;
       details[qid] = {
-        part: 3,
-        number: q.number,
-        chosen,
-        correct,
-        is_correct: isOk,
-        score: round4(pts),
-        max_score: round4(p3Pts),
+        part: 3, number: q.number, chosen, correct, is_correct: isOk,
+        score: round4(pts), max_score: round4(p3Pts),
       };
     }
   }
@@ -178,9 +203,7 @@ function gradeSubmission(exam, studentAnswers) {
   scoreP3 = round2(scoreP3);
   return {
     score_total: round2(scoreP1 + scoreP2 + scoreP3),
-    score_p1: scoreP1,
-    score_p2: scoreP2,
-    score_p3: scoreP3,
+    score_p1: scoreP1, score_p2: scoreP2, score_p3: scoreP3,
     max_score: scoring.max_score ?? 10.0,
     details,
   };
@@ -191,6 +214,7 @@ function hydrateExam(row) {
   return {
     code: row.code,
     title: row.title,
+    owner_id: row.owner_id || "admin",
     duration_min: row.duration_min,
     result_mode: row.result_mode,
     is_active: Boolean(row.is_active),
@@ -255,14 +279,14 @@ function csvCell(v) {
   return s;
 }
 
+function canManageExam(user, ex) {
+  return user.role === "super" || (ex.owner_id || "admin") === user.username;
+}
+
 export async function onRequest(context) {
   const { request, env, params } = context;
   const method = request.method.toUpperCase();
-  const segments = Array.isArray(params.route)
-    ? params.route
-    : params.route
-      ? [params.route]
-      : [];
+  const segments = Array.isArray(params.route) ? params.route : params.route ? [params.route] : [];
   const path = "/" + segments.join("/");
 
   if (method === "GET" && path === "/health") {
@@ -270,53 +294,73 @@ export async function onRequest(context) {
     return jsonResp({
       status: "ok",
       version: APP_VERSION,
-      runtime: "cloudflare_pages_d1",
+      runtime: "cloudflare_worker_d1",
       storage: env.DB ? "cloudflare_d1" : "missing_d1_binding",
       default_pin_warning: pin === "123456",
     });
   }
 
   if (!env.DB) {
-    return errResp("Chưa gắn Cloudflare D1 Binding tên 'DB' trong Cloudflare Pages Settings → Bindings.", 500);
+    return errResp("Chưa gắn Cloudflare D1 Binding tên 'DB'.", 500);
   }
+  await ensureSchema(env.DB);
 
-  // Admin Login
+  // --- Login (Super Admin via PIN OR Teacher via username + password) ---
   if (method === "POST" && path === "/admin/login") {
     const body = await request.json().catch(() => ({}));
-    const { pin } = getSecrets(env);
-    if (String(body.pin || "").trim() !== pin) {
-      return errResp("Sai mã PIN quản trị.", 401);
+    const username = String(body.username || "").trim().toLowerCase();
+    const password = String(body.password || "").trim();
+    const pin = String(body.pin || "").trim();
+
+    if (username && password) {
+      const t = await env.DB.prepare("SELECT * FROM teachers WHERE username = ?").bind(username).first();
+      if (!t || !(await verifyPassword(password, t.pass_hash))) {
+        return errResp("Sai tên đăng nhập hoặc mật khẩu giáo viên.", 401);
+      }
+      if (!t.is_active) {
+        return errResp("Tài khoản giáo viên này đang bị tạm khóa. Liên hệ Quản trị tối cao.", 403);
+      }
+      return jsonResp({
+        token: await makeToken(env, "teacher", t.username),
+        role: "teacher",
+        username: t.username,
+        full_name: t.full_name,
+        storage: "cloudflare_d1",
+        version: APP_VERSION,
+      });
+    }
+
+    const { pin: expectedPin } = getSecrets(env);
+    if (!pin || pin !== expectedPin) {
+      return errResp("Sai mã PIN Quản trị tối cao.", 401);
     }
     return jsonResp({
-      token: await makeToken(env),
+      token: await makeToken(env, "super", "admin"),
+      role: "super",
+      username: "admin",
+      full_name: "Quản trị tối cao",
       storage: "cloudflare_d1",
       version: APP_VERSION,
     });
   }
 
-  // Student: GET /api/exams/:code
+  // --- Public Student Routes ---
   if (method === "GET" && segments.length === 2 && segments[0] === "exams") {
     const code = decodeURIComponent(segments[1]).trim().toLowerCase();
-    const row = await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first();
-    const ex = hydrateExam(row);
+    const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
     if (!ex) return errResp("Không tìm thấy đề thi. Vui lòng kiểm tra lại đường link.", 404);
     if (!ex.is_active) return errResp("Đề thi này hiện đang tạm đóng.", 403);
     return jsonResp({
-      code: ex.code,
-      title: ex.title,
-      duration_min: ex.duration_min,
-      result_mode: ex.result_mode,
-      scoring: ex.scoring,
+      code: ex.code, title: ex.title, duration_min: ex.duration_min,
+      result_mode: ex.result_mode, scoring: ex.scoring,
       parts_meta: (ex.exam_data && ex.exam_data.parts_meta) || {},
       questions: (ex.exam_data && ex.exam_data.questions) || [],
     });
   }
 
-  // Student: POST /api/exams/:code/submit
   if (method === "POST" && segments.length === 3 && segments[0] === "exams" && segments[2] === "submit") {
     const code = decodeURIComponent(segments[1]).trim().toLowerCase();
-    const row = await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first();
-    const ex = hydrateExam(row);
+    const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
     if (!ex) return errResp("Không tìm thấy đề thi.", 404);
     if (!ex.is_active) return errResp("Đề thi đã đóng, không thể nộp bài.", 403);
 
@@ -329,21 +373,13 @@ export async function onRequest(context) {
     const answers = body.answers || { part1: {}, part2: {}, part3: {} };
 
     const grading = gradeSubmission(ex, answers);
-    const subId = randomHex(5);
     const subRecord = {
-      id: subId,
-      exam_code: ex.code,
-      student_name: stuName.slice(0, 120),
-      student_class: stuClass,
-      student_sbd: stuSbd,
-      answers,
-      grading,
-      score_total: grading.score_total,
-      score_p1: grading.score_p1,
-      score_p2: grading.score_p2,
-      score_p3: grading.score_p3,
-      duration_sec: durSec,
-      submitted_at: nowIso(),
+      id: randomHex(5), exam_code: ex.code,
+      student_name: stuName.slice(0, 120), student_class: stuClass, student_sbd: stuSbd,
+      answers, grading,
+      score_total: grading.score_total, score_p1: grading.score_p1,
+      score_p2: grading.score_p2, score_p3: grading.score_p3,
+      duration_sec: durSec, submitted_at: nowIso(),
     };
 
     await env.DB.prepare(
@@ -352,86 +388,239 @@ export async function onRequest(context) {
         answers_json, grading_json, score_total, score_p1, score_p2, score_p3,
         duration_sec, submitted_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-      .bind(
-        subRecord.id,
-        subRecord.exam_code,
-        subRecord.student_name,
-        subRecord.student_class,
-        subRecord.student_sbd,
-        JSON.stringify(subRecord.answers),
-        JSON.stringify(subRecord.grading),
-        subRecord.score_total,
-        subRecord.score_p1,
-        subRecord.score_p2,
-        subRecord.score_p3,
-        subRecord.duration_sec,
-        subRecord.submitted_at
-      )
-      .run();
+    ).bind(
+      subRecord.id, subRecord.exam_code, subRecord.student_name, subRecord.student_class, subRecord.student_sbd,
+      JSON.stringify(subRecord.answers), JSON.stringify(subRecord.grading),
+      subRecord.score_total, subRecord.score_p1, subRecord.score_p2, subRecord.score_p3,
+      subRecord.duration_sec, subRecord.submitted_at
+    ).run();
 
     return jsonResp(formatStudentResult(ex, subRecord));
   }
 
-  // Student: GET /api/exams/:code/submissions/:subId
   if (method === "GET" && segments.length === 4 && segments[0] === "exams" && segments[2] === "submissions") {
     const code = decodeURIComponent(segments[1]).trim().toLowerCase();
     const subId = decodeURIComponent(segments[3]).trim().toLowerCase();
-    const exRow = await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first();
-    const subRow = await env.DB.prepare("SELECT * FROM submissions WHERE id = ?").bind(subId).first();
-    const ex = hydrateExam(exRow);
-    const sub = hydrateSub(subRow);
-    if (!ex || !sub || sub.exam_code !== ex.code) {
-      return errResp("Không tìm thấy phiếu kết quả.", 404);
-    }
+    const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
+    const sub = hydrateSub(await env.DB.prepare("SELECT * FROM submissions WHERE id = ?").bind(subId).first());
+    if (!ex || !sub || sub.exam_code !== ex.code) return errResp("Không tìm thấy phiếu kết quả.", 404);
     return jsonResp(formatStudentResult(ex, sub));
   }
 
-  // --- Protected Admin Routes ---
-  if (segments[0] === "admin") {
-    const ok = await verifyAdmin(request, env);
-    if (!ok) return errResp("Chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.", 401);
+  // --- Authenticated Teacher & Super Admin Routes ---
+  if (segments[0] === "admin" || segments[0] === "super") {
+    const user = await verifyAuth(request, env);
+    if (!user) return errResp("Chưa đăng nhập hoặc phiên đã hết hạn.", 401);
 
-    // GET /api/admin/exams
-    if (method === "GET" && segments.length === 2 && segments[1] === "exams") {
-      const { results } = await env.DB.prepare(
-        `SELECT e.code, e.title, e.duration_min, e.result_mode, e.is_active,
-                e.scoring_json, e.created_at, e.updated_at,
-                (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
-         FROM exams e ORDER BY e.created_at DESC`
-      ).all();
-      const exams = (results || []).map((r) => ({
-        code: r.code,
-        title: r.title,
-        duration_min: r.duration_min,
-        result_mode: r.result_mode,
-        is_active: Boolean(r.is_active),
-        scoring: JSON.parse(r.scoring_json),
-        submission_count: r.submission_count || 0,
-        created_at: r.created_at,
-        updated_at: r.updated_at,
-      }));
-      return jsonResp({ exams, storage: "cloudflare_d1" });
+    // === SUPER ADMIN ONLY ROUTES ===
+    if (segments[0] === "super") {
+      if (user.role !== "super") return errResp("Chức năng này chỉ dành cho Quản trị tối cao.", 403);
+
+      // GET /api/super/stats — D1 usage & heaviest exams
+      if (method === "GET" && segments[1] === "stats") {
+        const tCount = await env.DB.prepare("SELECT COUNT(*) AS c FROM teachers").first();
+        const eStat = await env.DB.prepare(
+          "SELECT COUNT(*) AS c, COALESCE(SUM(LENGTH(exam_data_json) + LENGTH(answer_key_json) + LENGTH(solutions_json)), 0) AS bytes FROM exams"
+        ).first();
+        const sStat = await env.DB.prepare(
+          "SELECT COUNT(*) AS c, COALESCE(SUM(LENGTH(answers_json) + LENGTH(grading_json)), 0) AS bytes FROM submissions"
+        ).first();
+        const orphan = await env.DB.prepare(
+          "SELECT COUNT(*) AS c FROM submissions WHERE exam_code NOT IN (SELECT code FROM exams)"
+        ).first();
+        const { results: heavyExams } = await env.DB.prepare(
+          `SELECT e.code, e.title, e.owner_id, e.created_at,
+                  (LENGTH(e.exam_data_json) + LENGTH(e.answer_key_json) + LENGTH(e.solutions_json)) AS exam_bytes,
+                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS sub_count,
+                  (SELECT COALESCE(SUM(LENGTH(s.answers_json) + LENGTH(s.grading_json)), 0) FROM submissions s WHERE s.exam_code = e.code) AS sub_bytes
+           FROM exams e
+           ORDER BY (exam_bytes + sub_bytes) DESC
+           LIMIT 20`
+        ).all();
+
+        const totalBytes = (eStat?.bytes || 0) + (sStat?.bytes || 0);
+        return jsonResp({
+          teacher_count: tCount?.c || 0,
+          exam_count: eStat?.c || 0,
+          submission_count: sStat?.c || 0,
+          orphan_submissions: orphan?.c || 0,
+          exam_bytes: eStat?.bytes || 0,
+          submission_bytes: sStat?.bytes || 0,
+          total_bytes: totalBytes,
+          quota_bytes: 5 * 1024 * 1024 * 1024,
+          heavy_exams: heavyExams || [],
+        });
+      }
+
+      // GET /api/super/teachers
+      if (method === "GET" && segments.length === 2 && segments[1] === "teachers") {
+        const { results } = await env.DB.prepare(
+          `SELECT t.username, t.full_name, t.subject, t.is_active, t.created_at,
+                  (SELECT COUNT(*) FROM exams e WHERE e.owner_id = t.username) AS exam_count
+           FROM teachers t ORDER BY t.created_at DESC`
+        ).all();
+        return jsonResp({ teachers: results || [] });
+      }
+
+      // POST /api/super/teachers — create teacher
+      if (method === "POST" && segments.length === 2 && segments[1] === "teachers") {
+        const body = await request.json().catch(() => ({}));
+        const uname = String(body.username || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+        const fullName = String(body.full_name || "").trim();
+        const subject = String(body.subject || "").trim();
+        const password = String(body.password || "").trim();
+        if (uname.length < 3 || uname === "admin") {
+          return errResp("Tên đăng nhập tối thiểu 3 ký tự (chữ thường/số) và không trùng 'admin'.", 400);
+        }
+        if (!fullName || password.length < 4) {
+          return errResp("Vui lòng nhập Họ tên giáo viên và mật khẩu tối thiểu 4 ký tự.", 400);
+        }
+        const exists = await env.DB.prepare("SELECT username FROM teachers WHERE username = ?").bind(uname).first();
+        if (exists) return errResp("Tên đăng nhập giáo viên đã tồn tại.", 409);
+
+        const passHash = await hashPassword(password);
+        await env.DB.prepare(
+          "INSERT INTO teachers (username, full_name, subject, pass_hash, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)"
+        ).bind(uname, fullName, subject, passHash, nowIso()).run();
+        return jsonResp({ status: "created", username: uname });
+      }
+
+      // PATCH /api/super/teachers/:username — toggle active or reset password
+      if (method === "PATCH" && segments.length === 3 && segments[1] === "teachers") {
+        const uname = decodeURIComponent(segments[2]).trim().toLowerCase();
+        const t = await env.DB.prepare("SELECT * FROM teachers WHERE username = ?").bind(uname).first();
+        if (!t) return errResp("Không tìm thấy tài khoản giáo viên.", 404);
+        const body = await request.json().catch(() => ({}));
+        const newActive = typeof body.is_active === "boolean" ? (body.is_active ? 1 : 0) : t.is_active;
+        const newName = body.full_name ? String(body.full_name).trim() : t.full_name;
+        const newSubj = body.subject !== undefined ? String(body.subject).trim() : t.subject;
+        let newHash = t.pass_hash;
+        if (body.password && String(body.password).trim().length >= 4) {
+          newHash = await hashPassword(String(body.password).trim());
+        }
+        await env.DB.prepare(
+          "UPDATE teachers SET full_name = ?, subject = ?, pass_hash = ?, is_active = ? WHERE username = ?"
+        ).bind(newName, newSubj, newHash, newActive, uname).run();
+        return jsonResp({ status: "updated", username: uname });
+      }
+
+      // DELETE /api/super/teachers/:username
+      if (method === "DELETE" && segments.length === 3 && segments[1] === "teachers") {
+        const uname = decodeURIComponent(segments[2]).trim().toLowerCase();
+        await env.DB.prepare("DELETE FROM teachers WHERE username = ?").bind(uname).run();
+        return jsonResp({ status: "deleted", username: uname });
+      }
+
+      // POST /api/super/cleanup — safe D1 cleanup actions
+      if (method === "POST" && segments[1] === "cleanup") {
+        const body = await request.json().catch(() => ({}));
+        const action = String(body.action || "");
+        const days = Math.max(1, parseInt(body.days, 10) || 90);
+        const cutoff = new Date(Date.now() - days * 86400 * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+        if (action === "old_submissions") {
+          const res = await env.DB.prepare("DELETE FROM submissions WHERE submitted_at < ?").bind(cutoff).run();
+          return jsonResp({ status: "ok", deleted: res.meta?.changes || 0, message: `Đã dọn ${res.meta?.changes || 0} bài nộp cũ hơn ${days} ngày.` });
+        }
+        if (action === "empty_old_exams") {
+          const res = await env.DB.prepare(
+            "DELETE FROM exams WHERE created_at < ? AND code NOT IN (SELECT DISTINCT exam_code FROM submissions)"
+          ).bind(cutoff).run();
+          return jsonResp({ status: "ok", deleted: res.meta?.changes || 0, message: `Đã dọn ${res.meta?.changes || 0} đề nháp (0 bài nộp) cũ hơn ${days} ngày.` });
+        }
+        if (action === "old_exams_and_subs") {
+          const r1 = await env.DB.prepare(
+            "DELETE FROM submissions WHERE exam_code IN (SELECT code FROM exams WHERE created_at < ?)"
+          ).bind(cutoff).run();
+          const r2 = await env.DB.prepare("DELETE FROM exams WHERE created_at < ?").bind(cutoff).run();
+          return jsonResp({
+            status: "ok",
+            deleted: (r1.meta?.changes || 0) + (r2.meta?.changes || 0),
+            message: `Đã dọn ${r2.meta?.changes || 0} đề và ${r1.meta?.changes || 0} bài nộp cũ hơn ${days} ngày.`,
+          });
+        }
+        if (action === "orphan_submissions") {
+          const res = await env.DB.prepare(
+            "DELETE FROM submissions WHERE exam_code NOT IN (SELECT code FROM exams)"
+          ).run();
+          return jsonResp({ status: "ok", deleted: res.meta?.changes || 0, message: `Đã dọn ${res.meta?.changes || 0} bài nộp mồ côi.` });
+        }
+        if (action === "clear_exam_submissions" && body.exam_code) {
+          const ec = String(body.exam_code).trim().toLowerCase();
+          const res = await env.DB.prepare("DELETE FROM submissions WHERE exam_code = ?").bind(ec).run();
+          return jsonResp({ status: "ok", deleted: res.meta?.changes || 0, message: `Đã dọn ${res.meta?.changes || 0} bài nộp của đề ${ec} (vẫn giữ nguyên đề gốc).` });
+        }
+        return errResp("Lệnh dọn dẹp không hợp lệ.", 400);
+      }
+
+      // GET /api/super/backup.json — full system metadata & scores backup before cleanup
+      if (method === "GET" && segments[1] === "backup.json") {
+        const { results: teachers } = await env.DB.prepare("SELECT username, full_name, subject, is_active, created_at FROM teachers").all();
+        const { results: exams } = await env.DB.prepare("SELECT code, title, owner_id, duration_min, result_mode, scoring_json, created_at FROM exams").all();
+        const { results: subs } = await env.DB.prepare("SELECT id, exam_code, student_name, student_class, student_sbd, score_total, score_p1, score_p2, score_p3, duration_sec, submitted_at FROM submissions").all();
+        const payload = JSON.stringify({
+          exported_at: nowIso(),
+          version: APP_VERSION,
+          teachers: teachers || [],
+          exams: exams || [],
+          submissions: subs || [],
+        }, null, 2);
+        return new Response(payload, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Content-Disposition": `attachment; filename="lambai_backup_${nowIso().slice(0, 10)}.json"`,
+          },
+        });
+      }
+
+      return errResp("Không tìm thấy endpoint Quản trị tối cao.", 404);
     }
 
-    // POST /api/admin/exams
+    // === TEACHER & SUPER ADMIN EXAM ROUTES (/api/admin/...) ===
+    if (method === "GET" && segments.length === 2 && segments[1] === "exams") {
+      const sql = user.role === "super"
+        ? `SELECT e.code, e.title, e.owner_id, e.duration_min, e.result_mode, e.is_active,
+                  e.scoring_json, e.created_at, e.updated_at,
+                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
+           FROM exams e ORDER BY e.created_at DESC`
+        : `SELECT e.code, e.title, e.owner_id, e.duration_min, e.result_mode, e.is_active,
+                  e.scoring_json, e.created_at, e.updated_at,
+                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
+           FROM exams e WHERE e.owner_id = ? ORDER BY e.created_at DESC`;
+      const stmt = env.DB.prepare(sql);
+      const { results } = user.role === "super" ? await stmt.all() : await stmt.bind(user.username).all();
+      const exams = (results || []).map((r) => ({
+        code: r.code, title: r.title, owner_id: r.owner_id || "admin",
+        duration_min: r.duration_min, result_mode: r.result_mode,
+        is_active: Boolean(r.is_active), scoring: JSON.parse(r.scoring_json),
+        submission_count: r.submission_count || 0,
+        created_at: r.created_at, updated_at: r.updated_at,
+      }));
+      return jsonResp({ exams, storage: "cloudflare_d1", role: user.role, username: user.username });
+    }
+
     if (method === "POST" && segments.length === 2 && segments[1] === "exams") {
       const body = await request.json().catch(() => ({}));
       let code = String(body.code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase();
       if (code.length < 3) code = randomHex(3);
+      const existing = await env.DB.prepare("SELECT owner_id FROM exams WHERE code = ?").bind(code).first();
+      if (existing && user.role !== "super" && (existing.owner_id || "admin") !== user.username) {
+        return errResp("Mã đề này đã thuộc về giáo viên khác. Vui lòng chọn mã đề khác.", 403);
+      }
+
       const title = String(body.title || "Đề thi").trim();
       const durationMin = Math.min(360, Math.max(1, parseInt(body.duration_min, 10) || 60));
-      const resultMode = ["immediate", "score_only", "locked"].includes(body.result_mode)
-        ? body.result_mode
-        : "immediate";
+      const resultMode = ["immediate", "score_only", "locked"].includes(body.result_mode) ? body.result_mode : "immediate";
       const now = nowIso();
+      const ownerId = existing ? (existing.owner_id || user.username) : user.username;
 
       await env.DB.prepare(
         `INSERT INTO exams (
-          code, title, duration_min, result_mode,
+          code, title, owner_id, duration_min, result_mode,
           scoring_json, exam_data_json, answer_key_json, solutions_json,
           is_active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
         ON CONFLICT(code) DO UPDATE SET
           title = excluded.title,
           duration_min = excluded.duration_min,
@@ -441,66 +630,52 @@ export async function onRequest(context) {
           answer_key_json = excluded.answer_key_json,
           solutions_json = excluded.solutions_json,
           updated_at = excluded.updated_at`
-      )
-        .bind(
-          code,
-          title,
-          durationMin,
-          resultMode,
-          JSON.stringify(body.scoring || {}),
-          JSON.stringify(body.exam_data || {}),
-          JSON.stringify(body.answer_key || {}),
-          JSON.stringify(body.solutions || {}),
-          now,
-          now
-        )
-        .run();
+      ).bind(
+        code, title, ownerId, durationMin, resultMode,
+        JSON.stringify(body.scoring || {}), JSON.stringify(body.exam_data || {}),
+        JSON.stringify(body.answer_key || {}), JSON.stringify(body.solutions || {}),
+        now, now
+      ).run();
 
       return jsonResp({
-        code,
-        title,
-        updated_at: now,
+        code, title, owner_id: ownerId, updated_at: now,
         student_url: `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(code)}`,
       });
     }
 
-    // PATCH /api/admin/exams/:code
     if (method === "PATCH" && segments.length === 3 && segments[1] === "exams") {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
       const exRow = await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first();
       if (!exRow) return errResp("Không tìm thấy mã đề.", 404);
+      if (!canManageExam(user, exRow)) return errResp("Bạn không có quyền sửa đề này.", 403);
       const body = await request.json().catch(() => ({}));
-      const newMode = ["immediate", "score_only", "locked"].includes(body.result_mode)
-        ? body.result_mode
-        : exRow.result_mode;
+      const newMode = ["immediate", "score_only", "locked"].includes(body.result_mode) ? body.result_mode : exRow.result_mode;
       const newActive = typeof body.is_active === "boolean" ? (body.is_active ? 1 : 0) : exRow.is_active;
       const newDur = body.duration_min ? Math.min(360, Math.max(1, parseInt(body.duration_min, 10))) : exRow.duration_min;
       await env.DB.prepare(
         "UPDATE exams SET result_mode = ?, is_active = ?, duration_min = ?, updated_at = ? WHERE code = ?"
-      )
-        .bind(newMode, newActive, newDur, nowIso(), code)
-        .run();
+      ).bind(newMode, newActive, newDur, nowIso(), code).run();
       return jsonResp({ status: "updated", code });
     }
 
-    // DELETE /api/admin/exams/:code
     if (method === "DELETE" && segments.length === 3 && segments[1] === "exams") {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
+      const exRow = await env.DB.prepare("SELECT owner_id FROM exams WHERE code = ?").bind(code).first();
+      if (!exRow) return errResp("Không tìm thấy mã đề.", 404);
+      if (!canManageExam(user, exRow)) return errResp("Bạn không có quyền xóa đề này.", 403);
       await env.DB.prepare("DELETE FROM submissions WHERE exam_code = ?").bind(code).run();
       await env.DB.prepare("DELETE FROM exams WHERE code = ?").bind(code).run();
       return jsonResp({ status: "deleted", code });
     }
 
-    // GET /api/admin/exams/:code/results
     if (method === "GET" && segments.length === 4 && segments[1] === "exams" && segments[3] === "results") {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
       const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
       if (!ex) return errResp("Không tìm thấy mã đề.", 404);
+      if (!canManageExam(user, ex)) return errResp("Bạn không có quyền xem kết quả đề này.", 403);
       const { results } = await env.DB.prepare(
         "SELECT * FROM submissions WHERE exam_code = ? ORDER BY submitted_at DESC"
-      )
-        .bind(code)
-        .all();
+      ).bind(code).all();
       const subs = (results || []).map(hydrateSub);
       const questions = (ex.exam_data && ex.exam_data.questions) || [];
 
@@ -513,42 +688,42 @@ export async function onRequest(context) {
         }
         const total = subs.length;
         return {
-          id: q.id,
-          part: q.part,
-          number: q.number,
-          correct_count: correctCnt,
-          wrong_count: total - correctCnt,
+          id: q.id, part: q.part, number: q.number,
+          correct_count: correctCnt, wrong_count: total - correctCnt,
           accuracy_pct: total ? Math.round((correctCnt / total) * 1000) / 10 : 0,
         };
       });
 
       return jsonResp({
         exam: {
-          code: ex.code,
-          title: ex.title,
-          duration_min: ex.duration_min,
-          result_mode: ex.result_mode,
-          is_active: ex.is_active,
-          scoring: ex.scoring,
-          questions,
-          answer_key: ex.answer_key,
-          solutions: ex.solutions,
+          code: ex.code, title: ex.title, owner_id: ex.owner_id,
+          duration_min: ex.duration_min, result_mode: ex.result_mode,
+          is_active: ex.is_active, scoring: ex.scoring,
+          questions, answer_key: ex.answer_key, solutions: ex.solutions,
         },
         submissions: subs,
         question_stats: qStats,
       });
     }
 
-    // GET /api/admin/exams/:code/export.csv (UTF-8 BOM Excel-compatible, zero Render needed)
+    if (method === "GET" && segments.length === 5 && segments[1] === "exams" && segments[3] === "submissions") {
+      const code = decodeURIComponent(segments[2]).trim().toLowerCase();
+      const subId = decodeURIComponent(segments[4]).trim().toLowerCase();
+      const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
+      const sub = hydrateSub(await env.DB.prepare("SELECT * FROM submissions WHERE id = ?").bind(subId).first());
+      if (!ex || !sub || sub.exam_code !== ex.code) return errResp("Không tìm thấy phiếu kết quả.", 404);
+      if (!canManageExam(user, ex)) return errResp("Bạn không có quyền xem bài nộp này.", 403);
+      return jsonResp(formatStudentResult({ ...ex, result_mode: "immediate" }, sub));
+    }
+
     if (method === "GET" && segments.length === 4 && segments[1] === "exams" && segments[3] === "export.csv") {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
       const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
       if (!ex) return errResp("Không tìm thấy mã đề.", 404);
+      if (!canManageExam(user, ex)) return errResp("Bạn không có quyền xuất điểm đề này.", 403);
       const { results } = await env.DB.prepare(
         "SELECT * FROM submissions WHERE exam_code = ? ORDER BY submitted_at DESC"
-      )
-        .bind(code)
-        .all();
+      ).bind(code).all();
       const subs = (results || []).map(hydrateSub);
       const questions = (ex.exam_data && ex.exam_data.questions) || [];
 
@@ -558,16 +733,8 @@ export async function onRequest(context) {
       const lines = [header.map(csvCell).join(",")];
       subs.forEach((s, idx) => {
         const row = [
-          idx + 1,
-          s.student_name,
-          s.student_class,
-          s.student_sbd,
-          s.score_total,
-          s.score_p1,
-          s.score_p2,
-          s.score_p3,
-          s.duration_sec,
-          s.submitted_at,
+          idx + 1, s.student_name, s.student_class, s.student_sbd,
+          s.score_total, s.score_p1, s.score_p2, s.score_p3, s.duration_sec, s.submitted_at,
         ];
         for (const q of questions) {
           const d = (s.grading && s.grading.details && s.grading.details[q.id]) || {};
@@ -577,8 +744,7 @@ export async function onRequest(context) {
         lines.push(row.map(csvCell).join(","));
       });
 
-      const csvBody = "\uFEFF" + lines.join("\r\n");
-      return new Response(csvBody, {
+      return new Response("\uFEFF" + lines.join("\r\n"), {
         status: 200,
         headers: {
           "Content-Type": "text/csv; charset=utf-8",

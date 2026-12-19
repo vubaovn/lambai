@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d6)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d8)
  * - Edge API (same-origin Cloudflare Pages Functions + D1): 100% student traffic + teacher results (0s cold start, 24/7)
  * - Parser API (Render lambai-vb-api): ONLY used when teacher uploads a .docx file to parse (with Option A wake/poll/resume)
  */
