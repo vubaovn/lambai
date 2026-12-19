@@ -286,12 +286,9 @@ body {
   border-radius: 12px;
   padding: 16px;
 }
-.lb-hero-head { display: flex; align-items: center; gap: 16px; }
-.lb-hero-logo { display: block; border-radius: 12px; flex-shrink: 0; box-shadow: 0 3px 10px rgba(80, 0, 255, 0.16); }
 .lb-hero-desc { margin: 0 0 12px; color: var(--vb-text-muted); font-size: 14px; }
 .lb-code-bar { display: flex; align-items: stretch; gap: 10px; max-width: 620px; flex-wrap: wrap; }
 .lb-code-input { flex: 1; min-width: 240px; font-size: 15px; font-weight: 600; }
-.lb-login-brand { display: flex; flex-direction: column; align-items: center; margin-bottom: 14px; }
 .lb-intro-meta { font-size: 13.5px; color: var(--vb-text-muted); font-weight: 600; }
 .lb-student-chip {
   display: inline-flex;
@@ -592,7 +589,6 @@ body {
   .main-stack { margin: 8px auto 18px; gap: 8px; }
   .vb-card { padding: 8px 6px; border-radius: 10px; }
   .lb-inner-panel, .lb-hero-body { padding: 10px 8px; }
-  .lb-hero-head { flex-direction: column; align-items: flex-start; gap: 10px; }
   .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4 { grid-template-columns: 1fr; }
   .lb-q-item { padding: 9px 8px; }
   .vb-header-inner { height: 54px; padding: 0 6px; }

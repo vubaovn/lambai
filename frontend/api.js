@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d12)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d14)
  */
 (function (global) {
   "use strict";
@@ -109,7 +109,6 @@
   }
 
   function initVersionPill(label, versionTag) {
-    if (global.VB_APP_VERSION_CFG) return;
     const pill = document.getElementById("versionPill");
     const txt = document.getElementById("versionPillText");
     if (!pill || !txt) return;
@@ -131,15 +130,40 @@
     });
   }
 
-  // Zero-Idle-CPU mobile overflow drawer (1-to-1 synced with PC navbar)
+  // Zero-Idle-CPU mobile drawer & 2-tier subpanels (khớp 1-1 với thanh điều hướng PC, không popup Zalo)
   function initEcoNav() {
-    const btn = document.getElementById("btnEcoMenu");
-    const drawer = document.getElementById("ecoDrawer");
+    const btn = document.getElementById("vbMobileToggleBtn");
+    const drawer = document.getElementById("vb-mobile-drawer");
     if (!btn || !drawer) return;
+
+    function closeAllSubpanels() {
+      const subs = drawer.querySelectorAll(".vb-drawer-subpanel.open");
+      for (let i = 0; i < subs.length; i++) subs[i].classList.remove("open");
+      const toggles = drawer.querySelectorAll(".vb-drawer-sub-toggle[aria-expanded='true']");
+      for (let i = 0; i < toggles.length; i++) toggles[i].setAttribute("aria-expanded", "false");
+    }
+
     btn.addEventListener("click", () => {
-      const isHidden = drawer.classList.toggle("hidden");
-      btn.setAttribute("aria-expanded", String(!isHidden));
+      const isOpen = drawer.classList.toggle("open");
+      btn.setAttribute("aria-expanded", String(isOpen));
+      if (!isOpen) closeAllSubpanels();
     });
+
+    drawer.addEventListener("click", (ev) => {
+      const toggle = ev.target && ev.target.closest ? ev.target.closest(".vb-drawer-sub-toggle") : null;
+      if (!toggle) return;
+      const key = toggle.getAttribute("data-vb-sub");
+      if (!key) return;
+      const target = drawer.querySelector(`.vb-drawer-subpanel[data-vb-sub-for="${key}"]`);
+      if (!target) return;
+      const willOpen = !target.classList.contains("open");
+      closeAllSubpanels();
+      if (willOpen) {
+        target.classList.add("open");
+        toggle.setAttribute("aria-expanded", "true");
+      }
+    });
+
     let lastW = window.innerWidth;
     let rTimer = null;
     window.addEventListener("resize", () => {
@@ -148,9 +172,10 @@
         const w = window.innerWidth;
         if (w === lastW) return;
         lastW = w;
-        if (w > 1060 && !drawer.classList.contains("hidden")) {
-          drawer.classList.add("hidden");
+        if (w > 1120 && drawer.classList.contains("open")) {
+          drawer.classList.remove("open");
           btn.setAttribute("aria-expanded", "false");
+          closeAllSubpanels();
         }
       }, 120);
     }, { passive: true });
