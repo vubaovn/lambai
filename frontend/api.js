@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d15)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d18)
  */
 (function (global) {
   "use strict";
@@ -108,99 +108,9 @@
     }
   }
 
-  function initVersionPill(label, versionTag) {
-    if (global.VB_APP_VERSION_CFG) return;
-    const pill = document.getElementById("versionPill");
-    const txt = document.getElementById("versionPillText");
-    if (!pill || !txt) return;
-    txt.textContent = label;
-    let clicks = 0;
-    let clickTimer = null;
-    let hideTimer = null;
-    pill.addEventListener("click", () => {
-      clicks += 1;
-      clearTimeout(clickTimer);
-      if (clicks >= 3) {
-        clicks = 0;
-        txt.textContent = versionTag;
-        clearTimeout(hideTimer);
-        hideTimer = setTimeout(() => { txt.textContent = label; }, 5000);
-      } else {
-        clickTimer = setTimeout(() => { clicks = 0; }, 700);
-      }
-    });
-  }
-
-  // Chặn tuyệt đối popup mời tham gia nhóm Zalo (Zero-Idle-CPU: chỉ chạy 1 lần khi tải xong)
-  function suppressZaloPopup() {
-    const clean = () => {
-      const nodes = document.querySelectorAll('[id*="zalo" i], [class*="zalo" i]');
-      for (let i = 0; i < nodes.length; i++) {
-        const el = nodes[i];
-        if (!el || el.closest(".vb-topbar, .vb-footer, .vb-header")) continue;
-        el.remove();
-      }
-    };
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", clean, { once: true });
-    } else {
-      clean();
-    }
-    window.addEventListener("load", clean, { once: true });
-  }
-
-  // Zero-Idle-CPU mobile drawer & 2-tier subpanels (khớp 1-1 với thanh điều hướng PC, không popup Zalo)
-  function initEcoNav() {
-    suppressZaloPopup();
-    if (global.VB_APP_VERSION_CFG) return;
-    const btn = document.getElementById("vbMobileToggleBtn");
-    const drawer = document.getElementById("vb-mobile-drawer");
-    if (!btn || !drawer) return;
-
-    function closeAllSubpanels() {
-      const subs = drawer.querySelectorAll(".vb-drawer-subpanel.open");
-      for (let i = 0; i < subs.length; i++) subs[i].classList.remove("open");
-      const toggles = drawer.querySelectorAll(".vb-drawer-sub-toggle[aria-expanded='true']");
-      for (let i = 0; i < toggles.length; i++) toggles[i].setAttribute("aria-expanded", "false");
-    }
-
-    btn.addEventListener("click", () => {
-      const isOpen = drawer.classList.toggle("open");
-      btn.setAttribute("aria-expanded", String(isOpen));
-      if (!isOpen) closeAllSubpanels();
-    });
-
-    drawer.addEventListener("click", (ev) => {
-      const toggle = ev.target && ev.target.closest ? ev.target.closest(".vb-drawer-sub-toggle") : null;
-      if (!toggle) return;
-      const key = toggle.getAttribute("data-vb-sub");
-      if (!key) return;
-      const target = drawer.querySelector(`.vb-drawer-subpanel[data-vb-sub-for="${key}"]`);
-      if (!target) return;
-      const willOpen = !target.classList.contains("open");
-      closeAllSubpanels();
-      if (willOpen) {
-        target.classList.add("open");
-        toggle.setAttribute("aria-expanded", "true");
-      }
-    });
-
-    let lastW = window.innerWidth;
-    let rTimer = null;
-    window.addEventListener("resize", () => {
-      clearTimeout(rTimer);
-      rTimer = setTimeout(() => {
-        const w = window.innerWidth;
-        if (w === lastW) return;
-        lastW = w;
-        if (w > 1120 && drawer.classList.contains("open")) {
-          drawer.classList.remove("open");
-          btn.setAttribute("aria-expanded", "false");
-          closeAllSubpanels();
-        }
-      }, 120);
-    }, { passive: true });
-  }
+  // Nhãn phiên bản & menu di động 2 tầng do CDN cdn.chamthi.io.vn/shell/vb-shell.v1.js điều khiển tập trung 100%.
+  function initVersionPill() {}
+  function initEcoNav() {}
 
   function renderMathIn(container) {
     if (!container || typeof global.katex === "undefined") return;
