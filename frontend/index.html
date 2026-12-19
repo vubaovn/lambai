@@ -4,38 +4,56 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Làm Bài VB — Hệ sinh thái Chấm TN VB</title>
-  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=b1d8">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231e3a5f'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-family='system-ui,sans-serif' font-size='28' font-weight='800' fill='%23ffffff'%3EVB%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=b1d9">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="lambai.css?v=b1d8">
+  <link rel="stylesheet" href="lambai.css?v=b1d9">
 </head>
 <body>
   <header class="lb-topbar no-print">
     <div class="lb-topbar-inner">
       <div class="lb-row">
-        <a class="lb-brand" href="./">LÀM BÀI VB</a>
+        <a class="lb-brand" href="./">
+          <span class="lb-brand-ico" aria-hidden="true">VB</span>
+          <span>LÀM BÀI VB</span>
+        </a>
         <span id="versionPill" class="lb-version-pill" title="LÀM BÀI VB">
           <span id="versionPillText">LÀM BÀI VB</span>
         </span>
       </div>
-      <nav class="lb-nav" aria-label="Điều hướng hệ sinh thái">
-        <a class="eco-ruby" href="https://web.chamthi.io.vn/">CHẤM BÀI</a>
-        <a class="eco-link" href="https://doc.chamthi.io.vn/">FormuDoc</a>
-        <a class="eco-link" href="https://www.chamthi.io.vn/">CHẤM TN VB</a>
-        <a class="eco-link" href="https://tronde.chamthi.io.vn/">TRỘN ĐỀ</a>
-        <a class="eco-link" href="https://phieu.chamthi.io.vn/">PHIẾU</a>
-        <a class="app-link active" href="./">Học sinh</a>
-        <a class="app-link" href="./admin.html">Giáo viên</a>
-      </nav>
+      <div class="lb-nav-wrap">
+        <div class="lb-app-tabs" role="navigation" aria-label="Chế độ sử dụng">
+          <a class="app-link active" href="./">Học sinh</a>
+          <a class="app-link" href="./admin.html">Giáo viên</a>
+        </div>
+        <nav class="lb-nav lb-eco-desktop" aria-label="Hệ sinh thái Chấm TN VB">
+          <a class="eco-ruby" data-vb-key="chambai" href="https://web.chamthi.io.vn/">CHẤM BÀI</a>
+          <a class="eco-link" data-vb-key="formudoc" href="https://doc.chamthi.io.vn/">FormuDoc</a>
+          <a class="eco-link" data-vb-key="chamtn" href="https://www.chamthi.io.vn/">CHẤM TN VB</a>
+          <a class="eco-link" data-vb-key="tronde" href="https://tronde.chamthi.io.vn/">TRỘN ĐỀ</a>
+          <a class="eco-link" data-vb-key="phieu" href="https://phieu.chamthi.io.vn/">PHIẾU</a>
+          <a class="eco-link" data-vb-key="tienich" href="https://tools.chamthi.io.vn/">TIỆN ÍCH</a>
+        </nav>
+        <button id="btnEcoMenu" class="lb-btn lb-btn-sm lb-eco-toggle" type="button" aria-expanded="false" aria-controls="ecoDrawer" aria-label="Mở danh mục ứng dụng">☰</button>
+      </div>
     </div>
+    <nav id="ecoDrawer" class="lb-eco-drawer hidden" aria-label="Danh mục ứng dụng di động">
+      <a class="eco-ruby" data-vb-key="chambai" href="https://web.chamthi.io.vn/">CHẤM BÀI</a>
+      <a class="eco-link" data-vb-key="formudoc" href="https://doc.chamthi.io.vn/">FormuDoc</a>
+      <a class="eco-link" data-vb-key="chamtn" href="https://www.chamthi.io.vn/">CHẤM TN VB</a>
+      <a class="eco-link" data-vb-key="tronde" href="https://tronde.chamthi.io.vn/">TRỘN ĐỀ</a>
+      <a class="eco-link" data-vb-key="phieu" href="https://phieu.chamthi.io.vn/">PHIẾU</a>
+      <a class="eco-link" data-vb-key="tienich" href="https://tools.chamthi.io.vn/">TIỆN ÍCH</a>
+    </nav>
   </header>
 
-  <main class="lb-container">
+  <main class="vb-container lb-container">
     <div id="statusBanner" class="lb-banner lb-banner-info hidden"></div>
 
-    <!-- Màn hình 1: Nhập mã đề (khi truy cập gốc không có ?de=) -->
-    <section id="viewHome" class="lb-card hidden">
+    <!-- Màn hình 1: Nhập mã đề -->
+    <section id="viewHome" class="vb-card lb-card hidden">
       <h2>Vào phòng làm bài trực tuyến</h2>
-      <p style="margin-top:0;color:var(--lb-muted);">Nhập mã đề giáo viên cung cấp hoặc dán link làm bài.</p>
+      <p style="margin-top:0;color:var(--lb-muted);">Nhập mã đề giáo viên cung cấp hoặc dán đường dẫn làm bài.</p>
       <div class="lb-row" style="max-width:460px;">
         <input id="inputExamCode" class="lb-input" type="text" placeholder="Ví dụ: toan11-hsg" autocomplete="off">
         <button id="btnGoExam" class="lb-btn lb-btn-primary" type="button">Vào làm bài</button>
@@ -43,7 +61,7 @@
     </section>
 
     <!-- Màn hình 2: Thông tin học sinh trước khi làm bài -->
-    <section id="viewIntro" class="lb-card hidden">
+    <section id="viewIntro" class="vb-card lb-card hidden">
       <h2 id="introTitle">Đề thi</h2>
       <div id="introMeta" class="lb-row" style="margin-bottom:12px;color:var(--lb-muted);font-size:14px;"></div>
       <div class="lb-grid-3" style="max-width:760px;margin-bottom:14px;">
@@ -66,7 +84,7 @@
     <!-- Màn hình 3: Làm bài thi -->
     <section id="viewExam" class="hidden">
       <div class="lb-exam-layout">
-        <div class="lb-card">
+        <div class="vb-card lb-card">
           <div class="lb-between" style="margin-bottom:8px;">
             <h2 id="examTitleHeader" style="margin:0;">Đề thi</h2>
             <span id="examStudentLabel" style="font-size:13px;color:var(--lb-muted);"></span>
@@ -74,7 +92,7 @@
           <div id="questionsContainer"></div>
         </div>
 
-        <aside class="lb-card lb-sheet-sticky">
+        <aside class="vb-card lb-card lb-sheet-sticky">
           <div class="lb-between">
             <span style="font-weight:700;color:var(--lb-muted);">Thời gian còn lại</span>
             <span id="timerDisplay" class="lb-timer">00:00</span>
@@ -91,11 +109,11 @@
     </section>
 
     <!-- Màn hình 4: Kết quả bài làm -->
-    <section id="viewResult" class="lb-card hidden">
+    <section id="viewResult" class="vb-card lb-card hidden">
       <div class="lb-between no-print" style="margin-bottom:10px;">
         <h2 style="margin:0;">Kết quả bài làm</h2>
         <div class="lb-row">
-          <button id="btnCopyLookup" class="lb-btn lb-btn-sm" type="button">Sao chép link tra cứu</button>
+          <button id="btnCopyLookup" class="lb-btn lb-btn-sm" type="button">Sao chép link xem kết quả</button>
           <button id="btnPrintResult" class="lb-btn lb-btn-accent lb-btn-sm" type="button">In / Lưu phiếu PDF</button>
         </div>
       </div>
@@ -105,7 +123,7 @@
   </main>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=b1d8"></script>
-  <script src="app.js?v=b1d8"></script>
+  <script src="api.js?v=b1d9"></script>
+  <script src="app.js?v=b1d9"></script>
 </body>
 </html>

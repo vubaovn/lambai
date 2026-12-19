@@ -2,7 +2,8 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d8");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d9");
+  API.initEcoNav();
 
   const els = {
     banner: document.getElementById("statusBanner"),
@@ -250,7 +251,7 @@
       `<span><strong>Học sinh:</strong> ${escapeHtml(res.student_name)}</span>` +
       (res.student_class ? `<span><strong>Lớp:</strong> ${escapeHtml(res.student_class)}</span>` : "") +
       (res.student_sbd ? `<span><strong>SBD:</strong> ${escapeHtml(res.student_sbd)}</span>` : "") +
-      `<span><strong>Mã bài nộp:</strong> <code>${escapeHtml(res.submission_id)}</code></span>` +
+      `<span><strong>Mã tra cứu:</strong> <strong>${escapeHtml(res.submission_id)}</strong></span>` +
       `</div>`;
 
     if (res.result_mode === "locked") {
@@ -418,7 +419,7 @@
     try {
       await navigator.clipboard.writeText(lastLookupUrl);
       els.btnCopyLookup.textContent = "Đã sao chép!";
-      setTimeout(() => { els.btnCopyLookup.textContent = "Sao chép link tra cứu"; }, 2000);
+      setTimeout(() => { els.btnCopyLookup.textContent = "Sao chép link xem kết quả"; }, 2000);
     } catch (_) {
       prompt("Sao chép link tra cứu kết quả:", lastLookupUrl);
     }

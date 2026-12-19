@@ -1,7 +1,5 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d8)
- * - Edge API (same-origin Cloudflare Pages Functions + D1): 100% student traffic + teacher results (0s cold start, 24/7)
- * - Parser API (Render lambai-vb-api): ONLY used when teacher uploads a .docx file to parse (with Option A wake/poll/resume)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d9)
  */
 (function (global) {
   "use strict";
@@ -21,14 +19,14 @@
     return fetch(url, merged).finally(() => clearTimeout(timer));
   }
 
-  // Wake Render ONLY when teacher uploads a .docx file
+  // Wake parser server silently when teacher uploads a Word exam
   async function ensureParserAwake(onStatus) {
     if (Date.now() - _lastParserOkAt < WARM_WINDOW_MS) return true;
     if (_wakePromise) return _wakePromise;
 
     _wakePromise = (async () => {
       if (typeof onStatus === "function") {
-        onStatus("Đang đánh thức máy chủ đọc đề .docx trên Render (chỉ cần lúc giáo viên tải đề, tối đa 30–50 giây)...");
+        onStatus("Đang khởi động bộ xử lý đề thi, vui lòng chờ trong giây lát (tối đa 30–50 giây)...");
       }
       const deadline = Date.now() + 75000;
       let delay = 2000;
@@ -43,7 +41,7 @@
         await new Promise((r) => setTimeout(r, delay));
         delay = Math.min(delay + 2000, 6000);
       }
-      throw new Error("Máy chủ đọc đề .docx phản hồi chậm. Vui lòng thử lại sau vài giây.");
+      throw new Error("Hệ thống đang bận xử lý. Vui lòng thử lại sau vài giây.");
     })().finally(() => {
       _wakePromise = null;
     });
@@ -51,7 +49,6 @@
     return _wakePromise;
   }
 
-  // Fast Cloudflare Edge request (students + teacher management — zero Render needed)
   async function apiRequest(path, opts) {
     const url = `${EDGE_BASE}${path}`;
     const timeoutMs = (opts && opts.timeoutMs) || 20000;
@@ -59,7 +56,7 @@
     delete reqOpts.timeoutMs;
     const resp = await fetchWithTimeout(url, reqOpts, timeoutMs);
     if (!resp.ok) {
-      let msg = `Lỗi máy chủ (${resp.status})`;
+      let msg = "Không thể kết nối hệ thống. Vui lòng thử lại.";
       try {
         const j = await resp.json();
         if (j && j.detail) msg = j.detail;
@@ -71,7 +68,6 @@
     return resp;
   }
 
-  // Render Parser request (ONLY for teacher .docx upload)
   async function parserRequest(path, opts, onStatus) {
     await ensureParserAwake(onStatus);
     const url = `${PARSER_BASE}${path}`;
@@ -87,7 +83,7 @@
         throw err;
       }
       if (!resp.ok) {
-        let msg = `Lỗi đọc đề (${resp.status})`;
+        let msg = "Không thể đọc tệp đề thi. Vui lòng kiểm tra lại định dạng tệp Word (.docx).";
         try {
           const j = await resp.json();
           if (j && j.detail) msg = j.detail;
@@ -134,6 +130,31 @@
     });
   }
 
+  // Zero-Idle-CPU mobile overflow drawer (1-to-1 synced with PC navbar)
+  function initEcoNav() {
+    const btn = document.getElementById("btnEcoMenu");
+    const drawer = document.getElementById("ecoDrawer");
+    if (!btn || !drawer) return;
+    btn.addEventListener("click", () => {
+      const isHidden = drawer.classList.toggle("hidden");
+      btn.setAttribute("aria-expanded", String(!isHidden));
+    });
+    let lastW = window.innerWidth;
+    let rTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(rTimer);
+      rTimer = setTimeout(() => {
+        const w = window.innerWidth;
+        if (w === lastW) return;
+        lastW = w;
+        if (w > 1024 && !drawer.classList.contains("hidden")) {
+          drawer.classList.add("hidden");
+          btn.setAttribute("aria-expanded", "false");
+        }
+      }, 120);
+    }, { passive: true });
+  }
+
   function renderMathIn(container) {
     if (!container || typeof global.katex === "undefined") return;
     const nodes = container.querySelectorAll(".lb-math[data-tex]");
@@ -153,6 +174,7 @@
     apiRequest,
     parserRequest,
     initVersionPill,
+    initEcoNav,
     renderMathIn,
   };
 })(window);

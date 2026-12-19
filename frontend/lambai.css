@@ -1,4 +1,4 @@
-/* Làm Bài VB (lambai.chamthi.io.vn) — CSS tối giản, kế thừa cdn.chamthi.io.vn/shell/vb-shell.v1.css */
+/* Làm Bài VB (lambai.chamthi.io.vn) — Kế thừa 1 nguồn CDN cdn.chamthi.io.vn/shell/vb-shell.v1.css */
 :root {
   --lb-primary: #1e3a5f;
   --lb-primary-hover: #152b47;
@@ -14,7 +14,6 @@
   --lb-card: #ffffff;
   --lb-text: #1e293b;
   --lb-muted: #526071;
-  --vb-max-w: 1500px;
 }
 
 * { box-sizing: border-box; }
@@ -26,7 +25,7 @@ body {
   line-height: 1.55;
 }
 
-/* Topbar đồng bộ hệ sinh thái chamthi.io.vn */
+/* Topbar đồng bộ hệ sinh thái chamthi.io.vn (TRONDE, PHIEU, FormuDoc) */
 .lb-topbar {
   background: #ffffff;
   border-bottom: 1px solid var(--lb-border);
@@ -35,23 +34,38 @@ body {
   z-index: 40;
 }
 .lb-topbar-inner {
-  max-width: var(--vb-max-w);
+  max-width: var(--vb-max-w, 1500px);
+  width: 100%;
   margin: 0 auto;
   padding: 8px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
 }
 .lb-brand {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   text-decoration: none;
   color: var(--lb-primary);
-  font-weight: 700;
+  font-weight: 800;
   font-size: 16px;
+  white-space: nowrap;
+}
+.lb-brand-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--lb-primary);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
 }
 .lb-version-pill {
   background: #dcfce7;
@@ -65,43 +79,71 @@ body {
   user-select: none;
   white-space: nowrap;
 }
+.lb-nav-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lb-app-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .lb-nav {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
-.lb-nav a {
+.lb-nav a,
+.lb-app-tabs a,
+.lb-eco-drawer a {
   text-decoration: none;
   font-size: 13px;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 4px 9px;
   border-radius: 6px;
   white-space: nowrap;
   color: var(--lb-primary);
   background: #f8fafc;
 }
-.lb-nav a.eco-link {
+.lb-nav a.eco-link,
+.lb-eco-drawer a.eco-link {
   border: 1.5px solid #d97706;
 }
-.lb-nav a.eco-ruby {
+.lb-nav a.eco-ruby,
+.lb-eco-drawer a.eco-ruby {
   background: #b91c1c;
   color: #ffffff;
   border: 1.5px solid #f59e0b;
 }
-.lb-nav a.app-link {
+.lb-app-tabs a.app-link {
   border: 1px solid var(--lb-border);
   background: #eff6ff;
 }
-.lb-nav a.app-link.active {
+.lb-app-tabs a.app-link.active {
   background: var(--lb-primary);
   color: #ffffff;
   border-color: var(--lb-primary);
 }
+.lb-eco-toggle {
+  display: none;
+}
+.lb-eco-drawer {
+  max-width: var(--vb-max-w, 1500px);
+  margin: 0 auto;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--lb-border);
+  background: #f8fafc;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
-/* Main container — khóa 1500px PC */
+/* Main container — kế thừa --vb-max-w từ CDN vb-shell.v1.css */
 .lb-container {
-  max-width: var(--vb-max-w);
+  max-width: var(--vb-max-w, 1500px);
+  width: 100%;
   margin: 12px auto 32px;
   padding: 0 12px;
 }
@@ -378,9 +420,17 @@ body {
   padding: 16px;
 }
 
-/* Mobile <= 768px: chuẩn cứng hệ sinh thái (3px outer, 6px inner, zero double-frame) */
+/* Tablet / Narrow PC: gập thanh hệ sinh thái vào khay tràn gọn gàng */
+@media (max-width: 1024px) {
+  .lb-eco-desktop { display: none; }
+  .lb-eco-toggle { display: inline-flex; }
+}
+
+/* Mobile <= 768px: chuẩn cứng hệ sinh thái (6px topbar, 3px outer, 6px inner, zero double-frame) */
 @media (max-width: 768px) {
   .lb-topbar-inner { padding: 6px; }
+  .lb-brand { font-size: 14px; }
+  .lb-version-pill { display: none; }
   .lb-container { padding: 0 3px; margin-top: 6px; }
   .lb-card { padding: 6px; border-radius: 8px; }
   .lb-exam-layout { grid-template-columns: 1fr; }

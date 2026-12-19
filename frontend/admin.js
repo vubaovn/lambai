@@ -2,7 +2,8 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d8");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d9");
+  API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
   const ROLE_KEY = "lambai_admin_role_v1";
@@ -10,7 +11,7 @@
   let authToken = sessionStorage.getItem(TOKEN_KEY) || "";
   let authRole = sessionStorage.getItem(ROLE_KEY) || "super";
   let authUser = sessionStorage.getItem(USER_KEY) || "admin";
-  let loginMode = "super";
+  let loginMode = "teacher";
   let parsedExam = null;
   let activeResults = null;
   let activeModalSub = null;
@@ -72,6 +73,7 @@
     btnPublishExam: document.getElementById("btnPublishExam"),
     publishedLinkBox: document.getElementById("publishedLinkBox"),
     btnRefreshExams: document.getElementById("btnRefreshExams"),
+    thOwnerCol: document.getElementById("thOwnerCol"),
     examListBody: document.getElementById("examListBody"),
     resultsPanel: document.getElementById("resultsPanel"),
     resExamTitle: document.getElementById("resExamTitle"),
@@ -111,7 +113,9 @@
   function applyRoleUI() {
     const isSuper = authRole === "super";
     els.tabBtnSuper.classList.toggle("hidden", !isSuper);
-    els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `GV: ${authUser}`;
+    if (els.storageBadge) els.storageBadge.classList.toggle("hidden", !isSuper);
+    if (els.thOwnerCol) els.thOwnerCol.classList.toggle("hidden", !isSuper);
+    els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `Giáo viên: ${authUser}`;
   }
 
   function switchTab(name) {
@@ -171,22 +175,27 @@
   }
 
   function updateStorageBadge(mode) {
+    if (!els.storageBadge) return;
+    if (authRole !== "super") {
+      els.storageBadge.classList.add("hidden");
+      return;
+    }
     if (mode === "cloudflare_d1") {
       els.storageBadge.className = "lb-badge lb-badge-ok";
       els.storageBadge.textContent = "Lưu trữ: Cloudflare D1";
     } else {
       els.storageBadge.className = "lb-badge lb-badge-warn";
-      els.storageBadge.textContent = "Lưu trữ: SQLite tạm (nên nối Cloudflare D1)";
+      els.storageBadge.textContent = "Lưu trữ: SQLite tạm";
     }
   }
 
   async function parseDocx() {
     const f = els.inputDocx.files && els.inputDocx.files[0];
     if (!f) {
-      setBanner("Vui lòng chọn tệp đề .docx trước.", "warn");
+      setBanner("Vui lòng chọn tệp đề thi Word (.docx) trước.", "warn");
       return;
     }
-    setBanner("Đang phân tích đề .docx chuẩn TRONDE...", "info");
+    setBanner("Đang đọc và phân tích đề thi...", "info");
     els.btnParseDocx.disabled = true;
     const fd = new FormData();
     fd.append("file", f);
@@ -234,7 +243,7 @@
     els.publishedLinkBox.classList.add("hidden");
     const c = parsedExam.counts;
     const sc = parsedExam.scoring;
-    els.parsedSummary.textContent = `Đã đọc thành công ${c.total} câu (Phần I: ${c.part1}, Phần II: ${c.part2}, Phần III: ${c.part3}) · ${parsedExam.stats.omml_count} công thức OMML · ${parsedExam.stats.media_count} hình/WMF · Tổng điểm: ${sc.max_score}.`;
+    els.parsedSummary.textContent = `Đã đọc thành công ${c.total} câu (Phần I: ${c.part1}, Phần II: ${c.part2}, Phần III: ${c.part3}) · ${parsedExam.stats.omml_count} công thức toán · ${parsedExam.stats.media_count} hình ảnh · Tổng điểm: ${sc.max_score}.`;
     els.cfgTitle.value = parsedExam.title || "";
     els.cfgN1.value = c.part1;
     els.cfgN2.value = c.part2;
@@ -342,15 +351,17 @@
   }
 
   function renderExamList(exams) {
+    const isSuper = authRole === "super";
     if (!exams.length) {
-      els.examListBody.innerHTML = `<tr><td colspan="6" style="color:var(--lb-muted);">Chưa có đề nào. Hãy chuyển sang tab 1 để tải đề .docx lên.</td></tr>`;
+      els.examListBody.innerHTML = `<tr><td colspan="${isSuper ? 6 : 5}" style="color:var(--lb-muted);">Chưa có đề nào. Hãy chuyển sang mục 1 để tải đề thi Word lên.</td></tr>`;
       return;
     }
     els.examListBody.innerHTML = exams.map((ex) => {
       const link = `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(ex.code)}`;
       return `<tr>` +
-        `<td><code>${escapeHtml(ex.code)}</code></td>` +
-        `<td><strong>${escapeHtml(ex.title)}</strong></td><td><code>${escapeHtml(ex.owner_id || 'admin')}</code></td>` +
+        `<td><strong>${escapeHtml(ex.code)}</strong></td>` +
+        `<td><strong>${escapeHtml(ex.title)}</strong></td>` +
+        (isSuper ? `<td>${escapeHtml(ex.owner_id || "admin")}</td>` : "") +
         `<td><span class="lb-badge lb-badge-ok">${ex.submission_count} bài</span></td>` +
         `<td><select class="lb-select" style="min-width:170px;" data-mode-code="${escapeHtml(ex.code)}">` +
         `<option value="immediate"${ex.result_mode === "immediate" ? " selected" : ""}>Xem ngay + Đáp án</option>` +
@@ -516,7 +527,7 @@
   async function downloadExcel() {
     if (!activeResults) return;
     const code = activeResults.exam.code;
-    setBanner("Đang tải bảng điểm Excel (.csv)...", "info");
+    setBanner("Đang tải bảng điểm Excel...", "info");
     try {
       const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/export.csv`, {
         method: "GET",
@@ -542,8 +553,11 @@
   els.btnLogout.addEventListener("click", () => {
     authToken = "";
     sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(ROLE_KEY);
+    sessionStorage.removeItem(USER_KEY);
     els.viewDashboard.classList.add("hidden");
     els.viewLogin.classList.remove("hidden");
+    setLoginMode("teacher");
   });
   els.tabBtnUpload.addEventListener("click", () => switchTab("upload"));
   els.tabBtnManage.addEventListener("click", () => switchTab("manage"));
@@ -728,6 +742,7 @@
 
   els.loginModeSuper.addEventListener("click", () => setLoginMode("super"));
   els.loginModeTeacher.addEventListener("click", () => setLoginMode("teacher"));
+  els.inputUser.addEventListener("keydown", (e) => { if (e.key === "Enter") { if (els.inputPass.value.trim()) doLogin(); else els.inputPass.focus(); } });
   els.inputPass.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
   els.tabBtnSuper.addEventListener("click", () => switchTab("super"));
   els.btnSuperRefresh.addEventListener("click", loadSuperPanel);
@@ -812,5 +827,7 @@
     applyRoleUI();
     els.viewLogin.classList.add("hidden");
     els.viewDashboard.classList.remove("hidden");
+  } else {
+    setLoginMode("teacher");
   }
 })();
