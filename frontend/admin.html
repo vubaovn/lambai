@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quản trị Giáo viên — Làm Bài VB</title>
+  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=b2d1">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="lambai.css?v=b1d1">
+</head>
+<body>
+  <header class="lb-topbar no-print">
+    <div class="lb-topbar-inner">
+      <div class="lb-row">
+        <a class="lb-brand" href="./admin.html">LÀM BÀI VB — GIÁO VIÊN</a>
+        <span id="versionPill" class="lb-version-pill" title="LÀM BÀI VB">
+          <span id="versionPillText">LÀM BÀI VB</span>
+        </span>
+      </div>
+      <nav class="lb-nav" aria-label="Điều hướng hệ sinh thái">
+        <a class="eco-ruby" href="https://web.chamthi.io.vn/">CHẤM BÀI</a>
+        <a class="eco-link" href="https://doc.chamthi.io.vn/">FormuDoc</a>
+        <a class="eco-link" href="https://www.chamthi.io.vn/">CHẤM TN VB</a>
+        <a class="eco-link" href="https://tronde.chamthi.io.vn/">TRỘN ĐỀ</a>
+        <a class="eco-link" href="https://phieu.chamthi.io.vn/">PHIẾU</a>
+        <a class="app-link" href="./">Học sinh</a>
+        <a class="app-link active" href="./admin.html">Giáo viên</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lb-container">
+    <div id="adminBanner" class="lb-banner lb-banner-info hidden no-print"></div>
+
+    <!-- Đăng nhập PIN -->
+    <section id="viewLogin" class="lb-card no-print" style="max-width:420px;margin:32px auto;">
+      <h2>Đăng nhập Giáo viên</h2>
+      <p style="margin-top:0;font-size:14px;color:var(--lb-muted);">Nhập mã PIN quản trị (cấu hình trong biến môi trường <code>ADMIN_PIN</code> trên Render).</p>
+      <div style="margin-bottom:10px;">
+        <label class="lb-label" for="inputPin">Mã PIN</label>
+        <input id="inputPin" class="lb-input" type="password" placeholder="Nhập mã PIN">
+      </div>
+      <button id="btnLogin" class="lb-btn lb-btn-primary" style="width:100%;" type="button">Đăng nhập</button>
+    </section>
+
+    <!-- Bảng điều khiển chính -->
+    <section id="viewDashboard" class="hidden">
+      <div class="lb-card no-print">
+        <div class="lb-between">
+          <div class="lb-row">
+            <button id="tabBtnUpload" class="lb-btn lb-btn-primary" type="button">1. Tải đề .docx TRONDE &amp; Tạo link</button>
+            <button id="tabBtnManage" class="lb-btn" type="button">2. Quản lý đề &amp; Xem kết quả</button>
+          </div>
+          <div class="lb-row">
+            <span id="storageBadge" class="lb-badge lb-badge-ok"></span>
+            <button id="btnLogout" class="lb-btn lb-btn-sm" type="button">Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 1: Tải đề .docx TRONDE -->
+      <div id="tabUpload" class="no-print">
+        <div class="lb-card">
+          <h3>Bước 1: Chọn tệp đề gốc .docx (chuẩn đề mẫu TRONDE)</h3>
+          <p style="margin-top:0;font-size:13px;color:var(--lb-muted);">Hệ thống tự tách Phần I (ABCD), Phần II (Đúng/Sai), Phần III (Trả lời ngắn), tự nhận đáp án gạch chân &amp; dòng Đáp án, tự ẩn Lời giải khi thi.</p>
+          <div class="lb-row">
+            <input id="inputDocx" type="file" accept=".docx">
+            <button id="btnParseDocx" class="lb-btn lb-btn-primary" type="button">Đọc &amp; Phân tích đề</button>
+          </div>
+        </div>
+
+        <div id="parsedBox" class="lb-card hidden">
+          <h3>Bước 2: Kiểm tra thông số, đáp án &amp; Tạo link học sinh</h3>
+          <div id="parsedSummary" class="lb-banner lb-banner-ok"></div>
+
+          <div class="lb-grid-4" style="margin-bottom:12px;">
+            <div>
+              <label class="lb-label" for="cfgTitle">Tên đề thi</label>
+              <input id="cfgTitle" class="lb-input" type="text">
+            </div>
+            <div>
+              <label class="lb-label" for="cfgCode">Mã đề (để trống tự sinh)</label>
+              <input id="cfgCode" class="lb-input" type="text" placeholder="toan11-hsg">
+            </div>
+            <div>
+              <label class="lb-label" for="cfgDuration">Thời gian (phút)</label>
+              <input id="cfgDuration" class="lb-input" type="number" min="1" max="360" value="90">
+            </div>
+            <div>
+              <label class="lb-label" for="cfgResultMode">Chế độ xem kết quả của HS</label>
+              <select id="cfgResultMode" class="lb-select">
+                <option value="immediate">Xem điểm + Đúng/Sai + Lời giải ngay</option>
+                <option value="score_only">Chỉ báo điểm ngay (ẩn đáp án)</option>
+                <option value="locked">Khóa hoàn toàn (GV xuất phiếu)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="lb-grid-3" style="margin-bottom:12px;">
+            <div>
+              <label class="lb-label" for="cfgP1">Điểm mỗi câu Phần I</label>
+              <input id="cfgP1" class="lb-input" type="number" step="0.05">
+            </div>
+            <div>
+              <label class="lb-label" for="cfgP2">Điểm tối đa mỗi câu Phần II</label>
+              <input id="cfgP2" class="lb-input" type="number" step="0.05">
+            </div>
+            <div>
+              <label class="lb-label" for="cfgP3">Điểm mỗi câu Phần III</label>
+              <input id="cfgP3" class="lb-input" type="number" step="0.05">
+            </div>
+          </div>
+
+          <details open style="margin-bottom:12px;">
+            <summary style="cursor:pointer;font-weight:700;color:var(--lb-primary);margin-bottom:8px;">Bảng đáp án đã tự nhận diện (có thể sửa nhanh)</summary>
+            <div id="keyPreviewBox" class="lb-table-wrap"></div>
+          </details>
+
+          <button id="btnPublishExam" class="lb-btn lb-btn-accent" type="button">Lưu đề &amp; Tạo link cho học sinh</button>
+          <div id="publishedLinkBox" class="lb-banner lb-banner-ok hidden" style="margin-top:12px;"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Quản lý đề & Kết quả -->
+      <div id="tabManage" class="hidden">
+        <div class="lb-card no-print">
+          <div class="lb-between" style="margin-bottom:10px;">
+            <h3 style="margin:0;">Danh sách đề đã tạo</h3>
+            <button id="btnRefreshExams" class="lb-btn lb-btn-sm" type="button">Làm mới</button>
+          </div>
+          <div class="lb-table-wrap">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th>Mã đề</th>
+                  <th>Tên đề thi</th>
+                  <th>Bài nộp</th>
+                  <th>Chế độ xem KQ</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="examListBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="resultsPanel" class="hidden">
+          <div class="lb-card no-print">
+            <div class="lb-between" style="margin-bottom:10px;">
+              <h3 id="resExamTitle" style="margin:0;">Kết quả học sinh</h3>
+              <div class="lb-row">
+                <button id="btnExportXlsx" class="lb-btn lb-btn-primary lb-btn-sm" type="button">Xuất Excel (.xlsx)</button>
+                <button id="btnPrintAll" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Xuất phiếu kết quả cả lớp (PDF)</button>
+              </div>
+            </div>
+
+            <div class="lb-table-wrap" style="margin-bottom:16px;">
+              <table class="lb-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Họ và tên</th>
+                    <th>Lớp</th>
+                    <th>SBD</th>
+                    <th>Tổng điểm</th>
+                    <th>P.I / P.II / P.III</th>
+                    <th>Nộp lúc</th>
+                    <th>Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody id="submissionsBody"></tbody>
+              </table>
+            </div>
+
+            <h3>Thống kê tỷ lệ đúng/sai theo từng câu</h3>
+            <div class="lb-table-wrap">
+              <table class="lb-table">
+                <thead>
+                  <tr>
+                    <th>Câu</th>
+                    <th>Số HS đúng</th>
+                    <th>Số HS sai</th>
+                    <th>Tỷ lệ đúng</th>
+                  </tr>
+                </thead>
+                <tbody id="qStatsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Khu vực in phiếu kết quả PDF cả lớp / từng em -->
+          <div id="printSheetsContainer"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal xem bài từng học sinh -->
+    <div id="subModal" class="lb-modal-backdrop hidden no-print">
+      <div class="lb-modal">
+        <div class="lb-between" style="margin-bottom:10px;">
+          <h3 id="subModalTitle" style="margin:0;">Chi tiết bài làm</h3>
+          <div class="lb-row">
+            <button id="btnPrintSingleSub" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Xuất phiếu PDF cho HS này</button>
+            <button id="btnCloseModal" class="lb-btn lb-btn-sm" type="button">Đóng</button>
+          </div>
+        </div>
+        <div id="subModalBody"></div>
+      </div>
+    </div>
+  </main>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="api.js?v=b1d1"></script>
+  <script src="admin.js?v=b1d1"></script>
+</body>
+</html>

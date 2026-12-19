@@ -1,0 +1,299 @@
+"""
+Dual-mode persistent storage for Làm Bài VB (lambai-api):
+  1. Production (Cloudflare D1 REST API): auto-enabled when CF_ACCOUNT_ID,
+     CF_D1_DATABASE_ID, and CF_API_TOKEN are set in Render Environment Variables.
+     Survives all Render Free restarts and redeploys at $0 cost.
+  2. Local / Quick-Test Fallback (SQLite): used automatically when Cloudflare
+     env vars are not configured yet.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+import httpx
+
+
+SCHEMA_STATEMENTS = [
+    """
+    CREATE TABLE IF NOT EXISTS exams (
+        code TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        duration_min INTEGER NOT NULL DEFAULT 60,
+        result_mode TEXT NOT NULL DEFAULT 'immediate',
+        scoring_json TEXT NOT NULL,
+        exam_data_json TEXT NOT NULL,
+        answer_key_json TEXT NOT NULL,
+        solutions_json TEXT NOT NULL DEFAULT '{}',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS submissions (
+        id TEXT PRIMARY KEY,
+        exam_code TEXT NOT NULL,
+        student_name TEXT NOT NULL,
+        student_class TEXT NOT NULL DEFAULT '',
+        student_sbd TEXT NOT NULL DEFAULT '',
+        answers_json TEXT NOT NULL,
+        grading_json TEXT NOT NULL,
+        score_total REAL NOT NULL DEFAULT 0,
+        score_p1 REAL NOT NULL DEFAULT 0,
+        score_p2 REAL NOT NULL DEFAULT 0,
+        score_p3 REAL NOT NULL DEFAULT 0,
+        duration_sec INTEGER NOT NULL DEFAULT 0,
+        submitted_at TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_sub_exam ON submissions(exam_code, submitted_at DESC)",
+]
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Storage:
+    def __init__(self) -> None:
+        self.cf_account = os.getenv("CF_ACCOUNT_ID", "").strip()
+        self.cf_db_id = os.getenv("CF_D1_DATABASE_ID", "").strip()
+        self.cf_token = os.getenv("CF_API_TOKEN", "").strip()
+        self.use_d1 = bool(self.cf_account and self.cf_db_id and self.cf_token)
+        self.sqlite_path = os.getenv("SQLITE_PATH", os.path.join(os.path.dirname(__file__), "lambai_local.db"))
+        self.mode = "cloudflare_d1" if self.use_d1 else "sqlite_local"
+        self._init_schema()
+
+    def _d1_query(self, sql: str, params: Optional[List[Any]] = None) -> List[Dict[str, Any]]:
+        url = (
+            f"https://api.cloudflare.com/client/v4/accounts/{self.cf_account}"
+            f"/d1/database/{self.cf_db_id}/query"
+        )
+        headers = {
+            "Authorization": f"Bearer {self.cf_token}",
+            "Content-Type": "application/json",
+        }
+        payload: Dict[str, Any] = {"sql": sql}
+        if params:
+            payload["params"] = params
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(url, headers=headers, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+        if not data.get("success"):
+            raise RuntimeError(f"Cloudflare D1 error: {data.get('errors')}")
+        res = data.get("result") or []
+        if res and isinstance(res, list):
+            return res[0].get("results") or []
+        return []
+
+    def _sqlite_query(self, sql: str, params: Optional[List[Any]] = None, fetch: bool = True) -> List[Dict[str, Any]]:
+        conn = sqlite3.connect(self.sqlite_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            cur = conn.execute(sql, params or [])
+            rows = [dict(r) for r in cur.fetchall()] if fetch else []
+            conn.commit()
+            return rows
+        finally:
+            conn.close()
+
+    def _exec(self, sql: str, params: Optional[List[Any]] = None, fetch: bool = True) -> List[Dict[str, Any]]:
+        if self.use_d1:
+            return self._d1_query(sql, params)
+        return self._sqlite_query(sql, params, fetch=fetch)
+
+    def _init_schema(self) -> None:
+        for stmt in SCHEMA_STATEMENTS:
+            self._exec(stmt.strip(), fetch=False)
+
+    # --- Exams ---
+    def save_exam(
+        self,
+        code: str,
+        title: str,
+        duration_min: int,
+        result_mode: str,
+        scoring: Dict[str, Any],
+        exam_data: Dict[str, Any],
+        answer_key: Dict[str, Any],
+        solutions: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        now = _now_iso()
+        self._exec(
+            """
+            INSERT INTO exams (
+                code, title, duration_min, result_mode,
+                scoring_json, exam_data_json, answer_key_json, solutions_json,
+                is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            ON CONFLICT(code) DO UPDATE SET
+                title = excluded.title,
+                duration_min = excluded.duration_min,
+                result_mode = excluded.result_mode,
+                scoring_json = excluded.scoring_json,
+                exam_data_json = excluded.exam_data_json,
+                answer_key_json = excluded.answer_key_json,
+                solutions_json = excluded.solutions_json,
+                updated_at = excluded.updated_at
+            """,
+            [
+                code,
+                title,
+                duration_min,
+                result_mode,
+                json.dumps(scoring, ensure_ascii=False),
+                json.dumps(exam_data, ensure_ascii=False),
+                json.dumps(answer_key, ensure_ascii=False),
+                json.dumps(solutions, ensure_ascii=False),
+                now,
+                now,
+            ],
+            fetch=False,
+        )
+        return {"code": code, "title": title, "updated_at": now}
+
+    def list_exams(self) -> List[Dict[str, Any]]:
+        rows = self._exec(
+            """
+            SELECT e.code, e.title, e.duration_min, e.result_mode, e.is_active,
+                   e.scoring_json, e.created_at, e.updated_at,
+                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
+            FROM exams e
+            ORDER BY e.created_at DESC
+            """
+        )
+        out = []
+        for r in rows:
+            out.append({
+                "code": r["code"],
+                "title": r["title"],
+                "duration_min": r["duration_min"],
+                "result_mode": r["result_mode"],
+                "is_active": bool(r["is_active"]),
+                "scoring": json.loads(r["scoring_json"]),
+                "submission_count": r.get("submission_count", 0),
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            })
+        return out
+
+    def get_exam(self, code: str) -> Optional[Dict[str, Any]]:
+        rows = self._exec("SELECT * FROM exams WHERE code = ?", [code])
+        if not rows:
+            return None
+        r = rows[0]
+        return {
+            "code": r["code"],
+            "title": r["title"],
+            "duration_min": r["duration_min"],
+            "result_mode": r["result_mode"],
+            "is_active": bool(r["is_active"]),
+            "scoring": json.loads(r["scoring_json"]),
+            "exam_data": json.loads(r["exam_data_json"]),
+            "answer_key": json.loads(r["answer_key_json"]),
+            "solutions": json.loads(r["solutions_json"] or "{}"),
+            "created_at": r["created_at"],
+            "updated_at": r["updated_at"],
+        }
+
+    def update_exam_settings(
+        self,
+        code: str,
+        result_mode: Optional[str] = None,
+        is_active: Optional[bool] = None,
+        duration_min: Optional[int] = None,
+    ) -> bool:
+        ex = self.get_exam(code)
+        if not ex:
+            return False
+        new_mode = result_mode if result_mode is not None else ex["result_mode"]
+        new_active = int(is_active) if is_active is not None else int(ex["is_active"])
+        new_dur = duration_min if duration_min is not None else ex["duration_min"]
+        self._exec(
+            "UPDATE exams SET result_mode = ?, is_active = ?, duration_min = ?, updated_at = ? WHERE code = ?",
+            [new_mode, new_active, new_dur, _now_iso(), code],
+            fetch=False,
+        )
+        return True
+
+    def delete_exam(self, code: str) -> None:
+        self._exec("DELETE FROM submissions WHERE exam_code = ?", [code], fetch=False)
+        self._exec("DELETE FROM exams WHERE code = ?", [code], fetch=False)
+
+    # --- Submissions ---
+    def save_submission(self, sub: Dict[str, Any]) -> None:
+        self._exec(
+            """
+            INSERT INTO submissions (
+                id, exam_code, student_name, student_class, student_sbd,
+                answers_json, grading_json, score_total, score_p1, score_p2, score_p3,
+                duration_sec, submitted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                sub["id"],
+                sub["exam_code"],
+                sub["student_name"],
+                sub["student_class"],
+                sub["student_sbd"],
+                json.dumps(sub["answers"], ensure_ascii=False),
+                json.dumps(sub["grading"], ensure_ascii=False),
+                sub["score_total"],
+                sub["score_p1"],
+                sub["score_p2"],
+                sub["score_p3"],
+                sub["duration_sec"],
+                sub["submitted_at"],
+            ],
+            fetch=False,
+        )
+
+    def get_submission(self, sub_id: str) -> Optional[Dict[str, Any]]:
+        rows = self._exec("SELECT * FROM submissions WHERE id = ?", [sub_id])
+        if not rows:
+            return None
+        r = rows[0]
+        return {
+            "id": r["id"],
+            "exam_code": r["exam_code"],
+            "student_name": r["student_name"],
+            "student_class": r["student_class"],
+            "student_sbd": r["student_sbd"],
+            "answers": json.loads(r["answers_json"]),
+            "grading": json.loads(r["grading_json"]),
+            "score_total": r["score_total"],
+            "score_p1": r["score_p1"],
+            "score_p2": r["score_p2"],
+            "score_p3": r["score_p3"],
+            "duration_sec": r["duration_sec"],
+            "submitted_at": r["submitted_at"],
+        }
+
+    def list_submissions(self, exam_code: str) -> List[Dict[str, Any]]:
+        rows = self._exec(
+            "SELECT * FROM submissions WHERE exam_code = ? ORDER BY submitted_at DESC",
+            [exam_code],
+        )
+        return [
+            {
+                "id": r["id"],
+                "exam_code": r["exam_code"],
+                "student_name": r["student_name"],
+                "student_class": r["student_class"],
+                "student_sbd": r["student_sbd"],
+                "answers": json.loads(r["answers_json"]),
+                "grading": json.loads(r["grading_json"]),
+                "score_total": r["score_total"],
+                "score_p1": r["score_p1"],
+                "score_p2": r["score_p2"],
+                "score_p3": r["score_p3"],
+                "duration_sec": r["duration_sec"],
+                "submitted_at": r["submitted_at"],
+            }
+            for r in rows
+        ]

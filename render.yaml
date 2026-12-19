@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: lambai-api
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: CANONICAL_ORIGIN
+        value: https://lambai.chamthi.io.vn
+      - key: ADMIN_PIN
+        sync: false
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: CF_ACCOUNT_ID
+        sync: false
+      - key: CF_D1_DATABASE_ID
+        sync: false
+      - key: CF_API_TOKEN
+        sync: false
