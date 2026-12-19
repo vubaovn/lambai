@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Cloudflare Pages Functions API (v1.0-b1-d5)
+ * Làm Bài VB — Cloudflare Pages Functions API (v1.0-b1-d6)
  * Handles 100% of Student Exam & Submission traffic + Teacher Exam/Result Management on Cloudflare Edge + D1.
  * Zero Render dependency for students (no cold starts, 24/7 availability).
  *
@@ -9,7 +9,7 @@
  *   - Env Var: TOKEN_SECRET (shared with Render lambai-vb-api for parse-docx auth)
  */
 
-const APP_VERSION = "v1.0-b1-d5";
+const APP_VERSION = "v1.0-b1-d6";
 
 function jsonResp(data, status = 200) {
   return new Response(JSON.stringify(data), {

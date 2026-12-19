@@ -2,8 +2,16 @@
   "name": "lambai",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
+  "keep_vars": true,
   "assets": {
     "directory": "./frontend",
     "binding": "ASSETS"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lambai_db",
+      "database_id": "b76ea95e-f222-4540-932a-b3825d88e0c8"
+    }
+  ]
 }

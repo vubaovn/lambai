@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d5");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d6");
 
   const TOKEN_KEY = "lambai_admin_token_v1";
   let authToken = sessionStorage.getItem(TOKEN_KEY) || "";
