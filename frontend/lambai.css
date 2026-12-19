@@ -1,7 +1,9 @@
-/* Làm Bài VB (lambai.chamthi.io.vn) — Kế thừa 1 nguồn CDN cdn.chamthi.io.vn/shell/vb-shell.v1.css */
+/* Làm Bài VB (lambai.chamthi.io.vn) — Đồng bộ 1 nguồn CDN cdn.chamthi.io.vn/shell/vb-shell.v1.css */
 :root {
   --lb-primary: #1e3a5f;
   --lb-primary-hover: #152b47;
+  --lb-brand: #dc2626;
+  --lb-brand-hover: #b91c1c;
   --lb-accent: #0f766e;
   --lb-ok: #15803d;
   --lb-ok-bg: #dcfce7;
@@ -19,6 +21,9 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--lb-text);
   background: var(--lb-bg);
@@ -37,7 +42,7 @@ body {
   max-width: var(--vb-max-w, 1500px);
   width: 100%;
   margin: 0 auto;
-  padding: 8px 12px;
+  padding: 7px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -53,24 +58,65 @@ body {
   font-size: 16px;
   white-space: nowrap;
 }
-.lb-brand-ico {
-  display: inline-flex;
+.lb-brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: block;
+  flex-shrink: 0;
+}
+.lb-hero-logo {
+  display: block;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.lb-hero-head {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: var(--lb-primary);
+  gap: 14px;
+}
+.lb-login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.lb-steps-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--lb-border);
+}
+.lb-step-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--lb-muted);
+  background: #f8fafc;
+  border: 1px solid var(--lb-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.lb-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--lb-brand);
   color: #ffffff;
   font-size: 12px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 .lb-version-pill {
-  background: #dcfce7;
-  color: #166534;
-  border: 1px solid #86efac;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 12px;
@@ -144,7 +190,8 @@ body {
 .lb-container {
   max-width: var(--vb-max-w, 1500px);
   width: 100%;
-  margin: 12px auto 32px;
+  flex: 1 0 auto;
+  margin: 12px auto 24px;
   padding: 0 12px;
 }
 .lb-card {
@@ -157,6 +204,36 @@ body {
 .lb-card h2, .lb-card h3 {
   margin: 0 0 10px;
   color: var(--lb-primary);
+}
+
+/* Footer hệ sinh thái gọn sạch */
+.lb-footer {
+  background: #ffffff;
+  border-top: 1px solid var(--lb-border);
+  margin-top: auto;
+}
+.lb-footer-inner {
+  max-width: var(--vb-max-w, 1500px);
+  margin: 0 auto;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--lb-muted);
+}
+.lb-footer a {
+  color: var(--lb-primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+.lb-footer a:hover { text-decoration: underline; }
+.lb-footer-links {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 /* Buttons & Inputs */
@@ -183,6 +260,12 @@ body {
   border-color: var(--lb-primary);
 }
 .lb-btn-primary:hover { background: var(--lb-primary-hover); }
+.lb-btn-brand {
+  background: var(--lb-brand);
+  color: #ffffff;
+  border-color: var(--lb-brand);
+}
+.lb-btn-brand:hover { background: var(--lb-brand-hover); }
 .lb-btn-accent {
   background: var(--lb-accent);
   color: #ffffff;
@@ -250,7 +333,7 @@ body {
   color: var(--lb-primary);
   font-variant-numeric: tabular-nums;
 }
-.lb-timer.low { color: var(--lb-err); }
+.lb-timer.low { color: var(--lb-brand); }
 
 /* Question rendering */
 .lb-part-header {
@@ -421,7 +504,7 @@ body {
 }
 
 /* Tablet / Narrow PC: gập thanh hệ sinh thái vào khay tràn gọn gàng */
-@media (max-width: 1024px) {
+@media (max-width: 1060px) {
   .lb-eco-desktop { display: none; }
   .lb-eco-toggle { display: inline-flex; }
 }
@@ -430,17 +513,19 @@ body {
 @media (max-width: 768px) {
   .lb-topbar-inner { padding: 6px; }
   .lb-brand { font-size: 14px; }
+  .lb-brand-logo { width: 28px; height: 28px; }
   .lb-version-pill { display: none; }
   .lb-container { padding: 0 3px; margin-top: 6px; }
   .lb-card { padding: 6px; border-radius: 8px; }
   .lb-exam-layout { grid-template-columns: 1fr; }
   .lb-sheet-sticky { position: static; max-height: none; }
-  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4 { grid-template-columns: 1fr; }
+  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4, .lb-steps-row { grid-template-columns: 1fr; }
+  .lb-footer-inner { padding: 8px 6px; }
 }
 
 /* Print / Export PDF phiếu kết quả */
 @media print {
-  .lb-topbar, .no-print { display: none !important; }
+  .lb-topbar, .lb-footer, .no-print { display: none !important; }
   body { background: #ffffff; }
   .lb-container { max-width: 100%; margin: 0; padding: 0; }
   .lb-card { border: none; padding: 0; }
