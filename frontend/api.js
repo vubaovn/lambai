@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d11)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d12)
  */
 (function (global) {
   "use strict";
@@ -109,6 +109,7 @@
   }
 
   function initVersionPill(label, versionTag) {
+    if (global.VB_APP_VERSION_CFG) return;
     const pill = document.getElementById("versionPill");
     const txt = document.getElementById("versionPillText");
     if (!pill || !txt) return;

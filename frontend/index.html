@@ -1,136 +1,259 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Làm Bài VB — Hệ sinh thái Chấm TN VB</title>
-  <link rel="icon" type="image/svg+xml" href="logo.svg?v=v10b1d11">
-  <link rel="apple-touch-icon" href="logo.svg?v=v10b1d11">
-  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v10b1d11">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="lambai.css?v=v10b1d11">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Làm Bài VB — Phòng làm bài trực tuyến | Hệ sinh thái Chấm TN VB</title>
+  <meta name="description" content="Làm Bài VB thuộc hệ sinh thái Chấm TN VB (lambai.chamthi.io.vn): phòng thi và làm bài trắc nghiệm trực tuyến chuẩn cấu trúc GDPT 2018 (Phần I, II, III), đồng bộ đề Word TRONDE." />
+  <meta name="author" content="Lê Văn Chuyên — Hệ sinh thái Chấm TN VB" />
+  <meta name="theme-color" content="#5000ff" />
+  <link rel="icon" type="image/svg+xml" href="logo.svg?v=v10b1d12" />
+  <link rel="apple-touch-icon" href="logo.svg?v=v10b1d12" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d12" />
+  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v10b1d12" />
 </head>
-<body class="vb-shell">
-  <header class="lb-topbar no-print">
-    <div class="lb-topbar-inner">
-      <div class="lb-row">
-        <a class="lb-brand" href="./">
-          <img class="lb-brand-logo" src="logo.svg?v=v10b1d11" alt="Làm Bài VB" width="34" height="34">
-          <span>LÀM BÀI VB</span>
-        </a>
-        <span id="versionPill" class="lb-version-pill" title="LÀM BÀI VB">
-          <span id="versionPillText">LÀM BÀI VB</span>
+<body id="top">
+  <!-- Topbar đồng bộ hệ sinh thái Chấm TN VB -->
+  <div class="vb-topbar no-print">
+    <div class="vb-container vb-topbar-inner">
+      <div class="vb-topbar-left">
+        <span class="vb-status-pill" id="versionPill" title="LÀM BÀI VB">
+          <i class="fas fa-bolt"></i> <span id="versionPillText">LÀM BÀI VB</span>
         </span>
+        <span class="topbar-desc">Làm bài trắc nghiệm trực tuyến — Đồng bộ đề Word TRONDE &amp; Chấm TN VB</span>
       </div>
-      <div class="lb-nav-wrap">
-        <div class="lb-app-tabs" role="navigation" aria-label="Chế độ sử dụng">
-          <a class="app-link active" href="./">Học sinh</a>
-          <a class="app-link" href="./admin.html">Giáo viên</a>
-        </div>
-        <nav class="lb-nav lb-eco-desktop" aria-label="Hệ sinh thái Chấm TN VB">
-          <a class="eco-ruby" data-vb-key="chambai" href="https://web.chamthi.io.vn/">CHẤM BÀI</a>
-          <a class="eco-link" data-vb-key="formudoc" href="https://doc.chamthi.io.vn/">FormuDoc</a>
-          <a class="eco-link" data-vb-key="chamtn" href="https://www.chamthi.io.vn/">CHẤM TN VB</a>
-          <a class="eco-link" data-vb-key="tronde" href="https://tronde.chamthi.io.vn/">TRỘN ĐỀ</a>
-          <a class="eco-link" data-vb-key="phieu" href="https://phieu.chamthi.io.vn/">PHIẾU</a>
-          <a class="eco-link" data-vb-key="tienich" href="https://tools.chamthi.io.vn/">TIỆN ÍCH</a>
-        </nav>
-        <button id="btnEcoMenu" class="lb-btn lb-btn-sm lb-eco-toggle" type="button" aria-expanded="false" aria-controls="ecoDrawer" aria-label="Mở danh mục ứng dụng">☰</button>
+      <div class="vb-topbar-right">
+        <a href="https://zalo.me/g/8vanhlxkwuwbrzn88hrn" target="_blank" rel="noopener noreferrer">
+          <i class="fas fa-users"></i> Nhóm Zalo hỗ trợ
+        </a>
       </div>
     </div>
-    <nav id="ecoDrawer" class="lb-eco-drawer hidden" aria-label="Danh mục ứng dụng di động">
-      <a class="eco-ruby" data-vb-key="chambai" href="https://web.chamthi.io.vn/">CHẤM BÀI</a>
-      <a class="eco-link" data-vb-key="formudoc" href="https://doc.chamthi.io.vn/">FormuDoc</a>
-      <a class="eco-link" data-vb-key="chamtn" href="https://www.chamthi.io.vn/">CHẤM TN VB</a>
-      <a class="eco-link" data-vb-key="tronde" href="https://tronde.chamthi.io.vn/">TRỘN ĐỀ</a>
-      <a class="eco-link" data-vb-key="phieu" href="https://phieu.chamthi.io.vn/">PHIẾU</a>
-      <a class="eco-link" data-vb-key="tienich" href="https://tools.chamthi.io.vn/">TIỆN ÍCH</a>
-    </nav>
+  </div>
+
+  <!-- Header tím đồng bộ TRONDE, PHIEU, FormuDoc -->
+  <header class="vb-header no-print">
+    <div class="vb-container vb-header-inner">
+      <a href="./" class="vb-brand">
+        <img src="logo.svg?v=v10b1d12" alt="Logo Làm Bài VB" class="vb-brand-logo" fetchpriority="high" />
+        <div class="vb-brand-text">
+          <div class="vb-brand-title">LÀM BÀI VB</div>
+          <div class="vb-brand-sub">Thi &amp; Làm bài Online</div>
+        </div>
+      </a>
+
+      <nav class="vb-nav" aria-label="Điều hướng chính">
+        <a data-vb-key="k0" href="./" class="vb-nav-btn is-active">
+          <i class="fas fa-pen-alt"></i> HỌC SINH
+        </a>
+        <a data-vb-key="k1" href="./admin.html" class="vb-nav-btn">
+          <i class="fas fa-chalkboard-teacher"></i> GIÁO VIÊN
+        </a>
+        <a data-vb-key="web-cham" href="https://web.chamthi.io.vn/" target="_blank" rel="noopener" class="vb-nav-btn vb-nav-webcham" title="Chấm phiếu trắc nghiệm trực tiếp trên trình duyệt">
+          <span class="vb-fd-ico" aria-hidden="true"><svg aria-hidden="true" height="17" viewBox="0 0 100 100" width="17" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="wcpc" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#be123c"/><stop offset="55%" stop-color="#9f1239"/><stop offset="100%" stop-color="#881337"/></linearGradient></defs><rect fill="url(#wcpc)" height="96" rx="22" width="96" x="2" y="2"/><rect fill="#ffffff" height="68" rx="6" width="52" x="20" y="15"/><rect fill="#1e1b4b" height="5" rx="1" width="5" x="24" y="19"/><rect fill="#1e1b4b" height="5" rx="1" width="5" x="63" y="19"/><rect fill="#1e1b4b" height="5" rx="1" width="5" x="24" y="74"/><rect fill="#5000ff" height="4" rx="2" width="25" x="33" y="20"/><circle cx="31" cy="35" fill="#e98b0f" r="4.3"/><circle cx="43" cy="35" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="55" cy="35" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="31" cy="49" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="43" cy="49" fill="#e98b0f" r="4.3"/><circle cx="55" cy="49" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="31" cy="63" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="43" cy="63" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="55" cy="63" fill="#e98b0f" r="4.3"/><circle cx="71" cy="71" fill="#145a32" r="19" stroke="#ffffff" stroke-width="3.5"/><path d="M62 71.5 L68.2 77.5 L80.5 64.5" fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.2"/></svg></span> CHẤM BÀI
+        </a>
+        <div data-vb-key="chamtn" class="vb-has-dropdown">
+          <a href="https://www.chamthi.io.vn/" class="vb-nav-btn vb-nav-chamtn">
+            <span class="vb-chamtn-ico" aria-hidden="true"><svg viewBox="0 0 100 100" width="14" height="14" xmlns="http://www.w3.org/2000/svg"><polygon points="8,14 50,14 50,90" fill="#e98b0f"/><polygon points="50,14 39,14 68,62 50,90" fill="#d57507"/><polygon points="39,14 92,14 68,62" fill="#919699"/><polygon points="39,14 43,14 70,58 68,62" fill="#787c80"/></svg></span> CHẤM TN VB <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
+          </a>
+          <div class="vb-nav-dropdown">
+            <div class="vb-nav-dropdown-inner">
+              <a href="https://www.chamthi.io.vn/" class="vb-sub-chamtn"><i class="fas fa-globe"></i> Web Chấm TN VB</a>
+              <a href="https://play.google.com/store/apps/details?id=vn.edu.chamtnvb2025" class="vb-sub-green"><i class="fab fa-google-play"></i> App Chấm TN VB</a>
+              <a href="https://phieu.chamthi.io.vn/" class="vb-sub-teal"><i class="fas fa-th-list"></i> Thiết kế phiếu</a>
+              <a href="https://www.chamthi.io.vn/p/mauphieu.html" class="vb-sub-amber"><i class="fas fa-file-pdf"></i> Mẫu phiếu chấm</a>
+            </div>
+          </div>
+        </div>
+        <div data-vb-key="tronde" class="vb-has-dropdown">
+          <a href="https://tronde.chamthi.io.vn/" class="vb-nav-btn vb-nav-link-gold">
+            <i class="fas fa-random"></i> TRỘN ĐỀ <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
+          </a>
+          <div class="vb-nav-dropdown">
+            <div class="vb-nav-dropdown-inner">
+              <a href="https://tronde.chamthi.io.vn/" class="vb-sub-chamtn"><i class="fas fa-file-word vb-word-ico"></i> TRONDE Word</a>
+              <a href="https://tronde.chamthi.io.vn/tex" class="vb-sub-teal"><i class="fas fa-file-code"></i> TRONDE .TEX</a>
+            </div>
+          </div>
+        </div>
+        <a data-vb-key="formudoc" href="https://doc.chamthi.io.vn/" class="vb-nav-btn vb-nav-teal vb-nav-link-gold">
+          <i class="fas fa-file-word"></i> FormuDoc
+        </a>
+        <a data-vb-key="k4" href="https://tronde.chamthi.io.vn/tools" class="vb-nav-btn vb-nav-amber vb-nav-link-gold">
+          <i class="fas fa-tools"></i> TIỆN ÍCH
+        </a>
+      </nav>
+
+      <button type="button" id="vbMobileToggleBtn" aria-label="Mở menu" class="vb-mobile-toggle">
+        <i class="fas fa-bars"></i>
+      </button>
+    </div>
+
+    <!-- Khay menu tràn 2 tầng độc lập (khớp data-vb-key 1-1 với VBLayoutEngine) -->
+    <div id="vb-mobile-drawer" class="vb-mobile-drawer">
+      <div class="vb-drawer-main" data-vb-layout="balanced-wrap">
+        <a data-vb-key="k0" href="./" class="vb-nav-btn is-active">
+          <i class="fas fa-pen-alt"></i> HỌC SINH
+        </a>
+        <a data-vb-key="k1" href="./admin.html" class="vb-nav-btn">
+          <i class="fas fa-chalkboard-teacher"></i> GIÁO VIÊN
+        </a>
+        <a data-vb-key="web-cham" href="https://web.chamthi.io.vn/" target="_blank" rel="noopener" class="vb-nav-btn vb-nav-webcham">
+          <span class="vb-fd-ico" aria-hidden="true"><svg aria-hidden="true" height="17" viewBox="0 0 100 100" width="17" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="wcmb" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#be123c"/><stop offset="55%" stop-color="#9f1239"/><stop offset="100%" stop-color="#881337"/></linearGradient></defs><rect fill="url(#wcmb)" height="96" rx="22" width="96" x="2" y="2"/><rect fill="#ffffff" height="68" rx="6" width="52" x="20" y="15"/><rect fill="#1e1b4b" height="5" rx="1" width="5" x="24" y="19"/><rect fill="#1e1b4b" height="5" rx="1" width="5" x="63" y="19"/><rect fill="#1e1b4b" height="5" rx="1" width="5" x="24" y="74"/><rect fill="#5000ff" height="4" rx="2" width="25" x="33" y="20"/><circle cx="31" cy="35" fill="#e98b0f" r="4.3"/><circle cx="43" cy="35" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="55" cy="35" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="31" cy="49" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="43" cy="49" fill="#e98b0f" r="4.3"/><circle cx="55" cy="49" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="31" cy="63" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="43" cy="63" fill="none" r="4.3" stroke="#94a3b8" stroke-width="2.4"/><circle cx="55" cy="63" fill="#e98b0f" r="4.3"/><circle cx="71" cy="71" fill="#145a32" r="19" stroke="#ffffff" stroke-width="3.5"/><path d="M62 71.5 L68.2 77.5 L80.5 64.5" fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.2"/></svg></span> CHẤM BÀI
+        </a>
+        <button data-vb-key="chamtn" type="button" aria-expanded="false" id="ctMobileChamTnBtn" class="vb-nav-btn vb-nav-chamtn vb-drawer-sub-toggle" data-vb-sub="chamtn">
+          <span class="vb-chamtn-ico" aria-hidden="true"><svg viewBox="0 0 100 100" width="14" height="14" xmlns="http://www.w3.org/2000/svg"><polygon points="8,14 50,14 50,90" fill="#e98b0f"/><polygon points="50,14 39,14 68,62 50,90" fill="#d57507"/><polygon points="39,14 92,14 68,62" fill="#919699"/><polygon points="39,14 43,14 70,58 68,62" fill="#787c80"/></svg></span> CHẤM TN VB <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
+        </button>
+        <button data-vb-key="tronde" type="button" aria-expanded="false" id="ctMobileTronDeBtn" class="vb-nav-btn vb-nav-link-gold vb-drawer-sub-toggle" data-vb-sub="tronde">
+          <i class="fas fa-random"></i> TRỘN ĐỀ <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
+        </button>
+        <a data-vb-key="formudoc" href="https://doc.chamthi.io.vn/" class="vb-nav-btn vb-nav-teal vb-nav-link-gold">
+          <i class="fas fa-file-word"></i> FormuDoc
+        </a>
+        <a data-vb-key="k4" href="https://tronde.chamthi.io.vn/tools" class="vb-nav-btn vb-nav-amber vb-nav-link-gold">
+          <i class="fas fa-tools"></i> TIỆN ÍCH
+        </a>
+      </div>
+      <div class="vb-drawer-subpanel" data-vb-layout="balanced-wrap" data-vb-sub-for="chamtn" id="ctMobileChamTnSub">
+        <a href="https://www.chamthi.io.vn/" class="vb-sub-chamtn"><i class="fas fa-globe"></i> Web Chấm TN VB</a>
+        <a href="https://play.google.com/store/apps/details?id=vn.edu.chamtnvb2025" class="vb-sub-green"><i class="fab fa-google-play"></i> App Chấm TN VB</a>
+        <a href="https://phieu.chamthi.io.vn/" class="vb-sub-teal"><i class="fas fa-th-list"></i> Thiết kế phiếu</a>
+        <a href="https://www.chamthi.io.vn/p/mauphieu.html" class="vb-sub-amber"><i class="fas fa-file-pdf"></i> Mẫu phiếu chấm</a>
+      </div>
+      <div class="vb-drawer-subpanel" data-vb-layout="balanced-wrap" data-vb-sub-for="tronde" id="ctMobileTronDeSub">
+        <a href="https://tronde.chamthi.io.vn/" class="vb-sub-chamtn"><i class="fas fa-file-word vb-word-ico"></i> TRONDE Word</a>
+        <a href="https://tronde.chamthi.io.vn/tex" class="vb-sub-teal"><i class="fas fa-file-code"></i> TRONDE .TEX</a>
+      </div>
+    </div>
   </header>
 
-  <main id="top" class="vb-container lb-container">
+  <main class="vb-container main-stack">
     <div id="statusBanner" class="lb-banner lb-banner-info hidden"></div>
 
     <!-- Màn hình 1: Nhập mã đề -->
-    <section id="viewHome" class="vb-hero-shell vb-card lb-card lb-home-hero hidden">
-      <div class="lb-hero-head">
-        <img class="lb-hero-logo" src="logo.svg?v=v10b1d11" alt="Làm Bài VB" width="56" height="56">
-        <div>
-          <h2 style="margin:0 0 4px;">Vào phòng làm bài trực tuyến</h2>
-          <p style="margin:0;color:var(--lb-muted);font-size:14px;">Nhập mã đề giáo viên cung cấp hoặc dán đường dẫn làm bài để bắt đầu ngay.</p>
+    <section id="viewHome" class="hidden">
+      <div class="stepper-bar">
+        <div class="step-pill is-current">
+          <span class="step-num step-num-purple">1</span>
+          <div class="step-text">
+            <strong>Nhập mã đề thi</strong>
+            <span>Gõ mã đề hoặc mở link giáo viên gửi</span>
+          </div>
+        </div>
+        <div class="step-arrow"><i class="fas fa-chevron-right"></i></div>
+        <div class="step-pill">
+          <span class="step-num step-num-teal">2</span>
+          <div class="step-text">
+            <strong>Làm bài &amp; Tự lưu nháp</strong>
+            <span>Có đồng hồ đếm ngược, bảng theo dõi câu</span>
+          </div>
+        </div>
+        <div class="step-arrow"><i class="fas fa-chevron-right"></i></div>
+        <div class="step-pill">
+          <span class="step-num step-num-green">3</span>
+          <div class="step-text">
+            <strong>Nộp bài &amp; Xem kết quả</strong>
+            <span>Chấm điểm tự động, in phiếu PDF</span>
+          </div>
         </div>
       </div>
-      <div class="lb-row" style="max-width:520px;margin-top:14px;">
-        <input id="inputExamCode" class="lb-input" style="flex:1;min-width:220px;" type="text" placeholder="Ví dụ: toan11-hsg" autocomplete="off">
-        <button id="btnGoExam" class="lb-btn lb-btn-brand" type="button">Vào làm bài</button>
-      </div>
-      <div class="lb-steps-row">
-        <div class="lb-step-pill"><span class="lb-step-num">1</span><span>Nhập mã đề hoặc mở link giáo viên gửi</span></div>
-        <div class="lb-step-pill"><span class="lb-step-num">2</span><span>Làm bài có đồng hồ &amp; tự lưu tiến độ</span></div>
-        <div class="lb-step-pill"><span class="lb-step-num">3</span><span>Nộp bài, xem điểm &amp; phiếu kết quả</span></div>
+
+      <div class="vb-card step-card step-card-1 lb-home-hero">
+        <div class="card-header">
+          <div class="step-heading">
+            <span class="step-badge step-badge-purple">BƯỚC 1</span>
+            <h2>Vào phòng làm bài trực tuyến</h2>
+          </div>
+          <a href="./admin.html" class="lb-btn lb-btn-sm"><i class="fas fa-chalkboard-teacher"></i> Khu vực Giáo viên</a>
+        </div>
+        <div class="lb-hero-body">
+          <div class="lb-hero-head">
+            <img class="lb-hero-logo" src="logo.svg?v=v10b1d12" alt="Làm Bài VB" width="60" height="60" />
+            <div>
+              <p class="lb-hero-desc">Nhập mã đề giáo viên cung cấp hoặc dán trực tiếp đường dẫn phòng thi vào ô bên dưới để bắt đầu làm bài ngay.</p>
+              <div class="lb-code-bar">
+                <input id="inputExamCode" class="lb-input lb-code-input" type="text" placeholder="Ví dụ: toan11-hsg hoặc dán link đề thi..." autocomplete="off" />
+                <button id="btnGoExam" class="lb-btn lb-btn-brand lb-btn-lg" type="button"><i class="fas fa-sign-in-alt"></i> Vào làm bài</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
     <!-- Màn hình 2: Thông tin học sinh trước khi làm bài -->
-    <section id="viewIntro" class="vb-card lb-card hidden">
-      <div class="lb-hero-head" style="margin-bottom:12px;">
-        <img class="lb-hero-logo" src="logo.svg?v=v10b1d11" alt="Làm Bài VB" width="44" height="44">
-        <div>
-          <h2 id="introTitle" style="margin:0 0 4px;">Đề thi</h2>
-          <div id="introMeta" class="lb-row" style="color:var(--lb-muted);font-size:14px;"></div>
+    <section id="viewIntro" class="vb-card step-card step-card-2 hidden">
+      <div class="card-header">
+        <div class="step-heading">
+          <span class="step-badge step-badge-teal">THÔNG TIN THÍ SINH</span>
+          <h2 id="introTitle">Đề thi</h2>
         </div>
+        <div id="introMeta" class="lb-row lb-intro-meta"></div>
       </div>
-      <div class="lb-grid-3" style="max-width:760px;margin-bottom:14px;">
-        <div>
-          <label class="lb-label" for="stuName">Họ và tên *</label>
-          <input id="stuName" class="lb-input" type="text" placeholder="Nguyễn Văn An" required>
+      <div class="lb-inner-panel">
+        <div class="lb-grid-3" style="max-width:820px;margin-bottom:16px;">
+          <div>
+            <label class="lb-label" for="stuName"><i class="fas fa-user"></i> Họ và tên *</label>
+            <input id="stuName" class="lb-input" type="text" placeholder="Nguyễn Văn An" required />
+          </div>
+          <div>
+            <label class="lb-label" for="stuClass"><i class="fas fa-users"></i> Lớp</label>
+            <input id="stuClass" class="lb-input" type="text" placeholder="11A1" />
+          </div>
+          <div>
+            <label class="lb-label" for="stuSbd"><i class="fas fa-id-card"></i> Số báo danh (nếu có)</label>
+            <input id="stuSbd" class="lb-input" type="text" placeholder="012" />
+          </div>
         </div>
-        <div>
-          <label class="lb-label" for="stuClass">Lớp</label>
-          <input id="stuClass" class="lb-input" type="text" placeholder="11A1">
-        </div>
-        <div>
-          <label class="lb-label" for="stuSbd">Số báo danh (nếu có)</label>
-          <input id="stuSbd" class="lb-input" type="text" placeholder="012">
-        </div>
+        <button id="btnStartExam" class="lb-btn lb-btn-brand lb-btn-lg" type="button"><i class="fas fa-play-circle"></i> Bắt đầu làm bài</button>
       </div>
-      <button id="btnStartExam" class="lb-btn lb-btn-brand" type="button">Bắt đầu làm bài</button>
     </section>
 
     <!-- Màn hình 3: Làm bài thi -->
     <section id="viewExam" class="hidden">
       <div class="lb-exam-layout">
-        <div class="vb-card lb-card">
-          <div class="lb-between" style="margin-bottom:8px;">
-            <h2 id="examTitleHeader" style="margin:0;">Đề thi</h2>
-            <span id="examStudentLabel" style="font-size:13px;color:var(--lb-muted);"></span>
+        <div class="vb-card step-card step-card-1">
+          <div class="card-header">
+            <div class="step-heading">
+              <span class="step-badge step-badge-purple">ĐANG LÀM BÀI</span>
+              <h2 id="examTitleHeader">Đề thi</h2>
+            </div>
+            <span id="examStudentLabel" class="lb-student-chip"></span>
           </div>
           <div id="questionsContainer"></div>
         </div>
 
-        <aside class="vb-card lb-card lb-sheet-sticky">
+        <aside class="vb-card step-card step-card-3 lb-sheet-sticky">
           <div class="lb-between">
-            <span style="font-weight:700;color:var(--lb-muted);">Thời gian còn lại</span>
+            <span class="lb-sheet-title"><i class="fas fa-clock"></i> Thời gian còn lại</span>
             <span id="timerDisplay" class="lb-timer">00:00</span>
           </div>
-          <div style="margin:8px 0;font-size:13px;color:var(--lb-muted);">
-            Đã trả lời: <strong id="progressCount">0/0</strong>
+          <div class="lb-progress-row">
+            <span>Đã trả lời:</span>
+            <strong id="progressCount">0/0</strong>
           </div>
           <div id="bubbleGrid" class="lb-bubble-grid"></div>
           <div style="margin-top:14px;">
-            <button id="btnSubmitExam" class="lb-btn lb-btn-brand" style="width:100%;" type="button">Nộp bài</button>
+            <button id="btnSubmitExam" class="lb-btn lb-btn-green lb-btn-lg" style="width:100%;" type="button"><i class="fas fa-paper-plane"></i> Nộp bài</button>
           </div>
         </aside>
       </div>
     </section>
 
     <!-- Màn hình 4: Kết quả bài làm -->
-    <section id="viewResult" class="vb-card lb-card hidden">
-      <div class="lb-between no-print" style="margin-bottom:10px;">
-        <h2 style="margin:0;">Kết quả bài làm</h2>
+    <section id="viewResult" class="vb-card step-card step-card-3 hidden">
+      <div class="card-header no-print">
+        <div class="step-heading">
+          <span class="step-badge step-badge-green">HOÀN THÀNH</span>
+          <h2>Kết quả bài làm</h2>
+        </div>
         <div class="lb-row">
-          <button id="btnCopyLookup" class="lb-btn lb-btn-sm" type="button">Sao chép link xem kết quả</button>
-          <button id="btnPrintResult" class="lb-btn lb-btn-accent lb-btn-sm" type="button">In / Lưu phiếu PDF</button>
+          <button id="btnCopyLookup" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-link"></i> Sao chép link xem kết quả</button>
+          <button id="btnPrintResult" class="lb-btn lb-btn-accent lb-btn-sm" type="button"><i class="fas fa-print"></i> In / Lưu phiếu PDF</button>
         </div>
       </div>
       <div id="resultSummary"></div>
@@ -138,22 +261,49 @@
     </section>
   </main>
 
-  <footer class="lb-footer no-print">
-    <div class="lb-footer-inner">
-      <span><strong>Làm Bài VB</strong> · Hệ sinh thái <a href="https://www.chamthi.io.vn/">Chấm TN VB</a></span>
-      <span class="lb-footer-links">
-        <a href="https://web.chamthi.io.vn/">Chấm bài</a>
-        <a href="https://doc.chamthi.io.vn/">FormuDoc</a>
-        <a href="https://www.chamthi.io.vn/">Chấm TN VB</a>
-        <a href="https://tronde.chamthi.io.vn/">Trộn đề</a>
-        <a href="https://phieu.chamthi.io.vn/">Phiếu</a>
-        <a href="https://tools.chamthi.io.vn/">Tiện ích</a>
-      </span>
+  <!-- Footer 2 tầng đồng bộ hệ sinh thái chamthi.io.vn -->
+  <footer class="vb-footer no-print">
+    <div class="vb-container vb-footer-top">
+      <div class="vb-footer-brand">
+        <img src="logo.svg?v=v10b1d12" alt="Làm Bài VB" class="vb-footer-logo-img" />
+        <div>
+          <div class="vb-footer-title">Làm Bài VB — Hệ sinh thái Chấm TN VB</div>
+          <div class="vb-footer-sub">Phòng làm bài trắc nghiệm trực tuyến chuẩn cấu trúc GDPT 2018</div>
+        </div>
+      </div>
+      <div class="vb-footer-links">
+        <a href="https://web.chamthi.io.vn/" target="_blank" rel="noopener noreferrer"><i class="fas fa-check-circle"></i> Chấm bài Web</a>
+        <span class="sep">•</span>
+        <a href="https://doc.chamthi.io.vn/" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-word"></i> FormuDoc</a>
+        <span class="sep">•</span>
+        <a href="https://tronde.chamthi.io.vn/" target="_blank" rel="noopener noreferrer"><i class="fas fa-random"></i> TRONDE Word</a>
+        <span class="sep">•</span>
+        <a href="https://phieu.chamthi.io.vn/" target="_blank" rel="noopener noreferrer"><i class="fas fa-th-list"></i> Thiết kế Phiếu</a>
+        <span class="sep">•</span>
+        <a href="https://www.chamthi.io.vn/" target="_blank" rel="noopener noreferrer"><i class="fas fa-globe"></i> Chấm TN VB</a>
+        <span class="sep">•</span>
+        <a href="https://zalo.me/g/8vanhlxkwuwbrzn88hrn" target="_blank" rel="noopener noreferrer"><i class="fas fa-users"></i> Nhóm Zalo hỗ trợ</a>
+      </div>
+    </div>
+    <div class="vb-footer-bottom">
+      <div class="vb-container vb-footer-bottom-inner">
+        <div><strong>Design by Lê Văn Chuyên — THPT Hiệp Hòa số 3</strong></div>
+        <div><strong>Làm Bài Trực Tuyến · Đồng bộ TRONDE &amp; Chấm TN VB</strong></div>
+      </div>
     </div>
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d11"></script>
-  <script src="app.js?v=v10b1d11"></script>
+  <script src="api.js?v=v10b1d12"></script>
+  <script src="app.js?v=v10b1d12"></script>
+  <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn -->
+  <script>
+    window.VB_APP_VERSION_CFG = {
+      DEFAULT_LABEL: "LÀM BÀI VB",
+      ADMIN_VBD: "v1.0-b1-d12",
+      HOLD_MS: 5000
+    };
+  </script>
+  <script src="https://cdn.chamthi.io.vn/shell/vb-shell.v1.js"></script>
 </body>
 </html>
