@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d19");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d20");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -243,7 +243,36 @@
     els.publishedLinkBox.classList.add("hidden");
     const c = parsedExam.counts;
     const sc = parsedExam.scoring;
-    els.parsedSummary.textContent = `Đã đọc thành công ${c.total} câu (Phần I: ${c.part1}, Phần II: ${c.part2}, Phần III: ${c.part3}) · ${parsedExam.stats.omml_count} công thức toán · ${parsedExam.stats.media_count} hình ảnh · Tổng điểm: ${sc.max_score}.`;
+    const solCount = Object.keys(parsedExam.solutions || {}).length;
+    els.parsedSummary.innerHTML =
+      `Đã đọc thành công <b>${c.total}</b> câu (Phần I: ${c.part1}, Phần II: ${c.part2}, Phần III: ${c.part3}) · ` +
+      `${parsedExam.stats.omml_count} công thức toán · ${parsedExam.stats.media_count} hình ảnh · ` +
+      `Lời giải: <b>${solCount}/${c.total}</b> câu · Tổng điểm: <b>${sc.max_score}</b>` +
+      (solCount > 0 ? ` <button type="button" id="btnTogglePreviewSol" class="lb-btn lb-btn-sm" style="margin-left:6px;">Xem trước lời giải</button>` : ``) +
+      `<div id="previewSolBox" class="hidden" style="margin-top:8px;max-height:280px;overflow-y:auto;"></div>`;
+    const tBtn = document.getElementById("btnTogglePreviewSol");
+    if (tBtn) {
+      tBtn.addEventListener("click", () => {
+        const box = document.getElementById("previewSolBox");
+        if (!box) return;
+        const willShow = box.classList.contains("hidden");
+        if (willShow && !box.dataset.loaded) {
+          const qs = parsedExam.questions || [];
+          const sols = parsedExam.solutions || {};
+          let h = "";
+          for (let i = 0; i < qs.length; i++) {
+            const q = qs[i];
+            if (!sols[q.id]) continue;
+            h += `<div class="lb-q-item" style="margin-bottom:6px;"><div class="lb-q-num">Phần ${q.part} — Câu ${q.number}</div><div>${sols[q.id]}</div></div>`;
+          }
+          box.innerHTML = h || `<div style="color:var(--lb-muted);font-size:13px;">Đề này không có lời giải tách riêng.</div>`;
+          box.dataset.loaded = "1";
+          if (API && API.renderMathIn) API.renderMathIn(box);
+        }
+        box.classList.toggle("hidden", !willShow);
+        tBtn.textContent = willShow ? "Ẩn lời giải" : "Xem trước lời giải";
+      });
+    }
     els.cfgTitle.value = parsedExam.title || "";
     els.cfgN1.value = c.part1;
     els.cfgN2.value = c.part2;
@@ -353,23 +382,36 @@
   function renderExamList(exams) {
     const isSuper = authRole === "super";
     if (!exams.length) {
-      els.examListBody.innerHTML = `<tr><td colspan="${isSuper ? 6 : 5}" style="color:var(--lb-muted);">Chưa có đề nào. Hãy chuyển sang mục 1 để tải đề thi Word lên.</td></tr>`;
+      els.examListBody.innerHTML = `<tr><td colspan="${isSuper ? 8 : 7}" style="color:var(--lb-muted);">Chưa có đề nào. Hãy chuyển sang mục 1 để tải đề thi Word lên.</td></tr>`;
       return;
     }
     els.examListBody.innerHTML = exams.map((ex) => {
       const link = `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(ex.code)}`;
+      const isAct = ex.is_active !== false;
+      const statusBadge = isAct
+        ? `<span class="lb-badge lb-badge-ok">Đang mở</span>`
+        : `<span class="lb-badge lb-badge-err">Đã khóa</span>`;
       return `<tr>` +
         `<td><strong>${escapeHtml(ex.code)}</strong></td>` +
         `<td><strong>${escapeHtml(ex.title)}</strong></td>` +
         (isSuper ? `<td>${escapeHtml(ex.owner_id || "admin")}</td>` : "") +
+        `<td><div class="lb-row" style="gap:4px;flex-wrap:nowrap;">` +
+          `<input type="number" min="1" max="360" value="${ex.duration_min || 60}" class="lb-input" style="width:62px;padding:3px 6px;font-size:12px;" data-dur-input="${escapeHtml(ex.code)}" title="Thời gian làm bài (phút)">` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-dur-add="${escapeHtml(ex.code)}" data-add="5" title="Gia hạn thêm 5 phút">+5p</button>` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-dur-add="${escapeHtml(ex.code)}" data-add="10" title="Gia hạn thêm 10 phút">+10p</button>` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-dur-save="${escapeHtml(ex.code)}" title="Lưu thời gian làm bài">Lưu</button>` +
+        `</div></td>` +
         `<td><span class="lb-badge lb-badge-ok">${ex.submission_count} bài</span></td>` +
-        `<td><select class="lb-select" style="min-width:170px;" data-mode-code="${escapeHtml(ex.code)}">` +
+        `<td><select class="lb-select" style="min-width:165px;" data-mode-code="${escapeHtml(ex.code)}">` +
         `<option value="immediate"${ex.result_mode === "immediate" ? " selected" : ""}>Xem ngay + Đáp án</option>` +
         `<option value="score_only"${ex.result_mode === "score_only" ? " selected" : ""}>Chỉ báo điểm</option>` +
         `<option value="locked"${ex.result_mode === "locked" ? " selected" : ""}>Khóa kết quả</option>` +
         `</select></td>` +
+        `<td>${statusBadge}</td>` +
         `<td class="lb-row">` +
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-view-res="${escapeHtml(ex.code)}">Xem KQ</button>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-preview-code="${escapeHtml(ex.code)}">Xem đề &amp; LG</button>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
         `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` +
         `</td></tr>`;
@@ -506,7 +548,7 @@
         html += `<div style="font-size:14px;">HS điền: <strong>${escapeHtml(d.chosen || "Bỏ trống")}</strong> · Đáp án đúng: <strong style="color:var(--lb-ok);">${escapeHtml(d.correct)}</strong></div>`;
       }
       if (sols[q.id]) {
-        html += `<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;color:var(--lb-accent);">Xem lời giải chi tiết</summary><div style="padding:8px 0;">${sols[q.id]}</div></details>`;
+        html += `<details class="lb-sol-box"><summary class="lb-sol-summary">Xem lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
       }
       html += `</article>`;
     }
@@ -606,6 +648,99 @@
       } catch (_) { prompt("Sao chép link:", txt); }
       return;
     }
+    const durAddBtn = ev.target.closest("[data-dur-add]");
+    if (durAddBtn) {
+      const code = durAddBtn.dataset.durAdd;
+      const delta = parseInt(durAddBtn.dataset.add, 10) || 5;
+      const inp = els.examListBody.querySelector(`[data-dur-input="${code}"]`);
+      const nextMin = Math.min(360, Math.max(1, (parseInt(inp && inp.value, 10) || 60) + delta));
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ duration_min: nextMin }),
+        });
+        setBanner(`Đã gia hạn thêm ${delta} phút cho đề ${code} (hiện ${nextMin} phút).`, "ok");
+        await loadExams();
+      } catch (err) { setBanner(err.message || "Không thể gia hạn thời gian.", "err"); }
+      return;
+    }
+
+    const durSaveBtn = ev.target.closest("[data-dur-save]");
+    if (durSaveBtn) {
+      const code = durSaveBtn.dataset.durSave;
+      const inp = els.examListBody.querySelector(`[data-dur-input="${code}"]`);
+      const nextMin = Math.min(360, Math.max(1, parseInt(inp && inp.value, 10) || 60));
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ duration_min: nextMin }),
+        });
+        setBanner(`Đã cập nhật thời gian đề ${code} thành ${nextMin} phút.`, "ok");
+        await loadExams();
+      } catch (err) { setBanner(err.message || "Không thể cập nhật thời gian.", "err"); }
+      return;
+    }
+
+    const toggleBtn = ev.target.closest("[data-toggle-code]");
+    if (toggleBtn) {
+      const code = toggleBtn.dataset.toggleCode;
+      const nextActive = toggleBtn.dataset.active !== "1";
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ is_active: nextActive }),
+        });
+        setBanner(nextActive ? `Đã mở lại phòng thi ${code}.` : `Đã khóa phòng thi ${code} (chặn vào thi & nộp muộn).`, "ok");
+        await loadExams();
+      } catch (err) { setBanner(err.message || "Không thể đổi trạng thái phòng thi.", "err"); }
+      return;
+    }
+
+    const previewBtn = ev.target.closest("[data-preview-code]");
+    if (previewBtn) {
+      const code = previewBtn.dataset.previewCode;
+      setBanner("Đang tải đề & lời giải...", "info");
+      try {
+        const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
+          method: "GET",
+          headers: authHeaders(),
+        });
+        const data = await resp.json();
+        const ex = data.exam || {};
+        const qs = ex.questions || [];
+        const sols = ex.solutions || {};
+        const ak = ex.answer_key || {};
+        activeModalSub = null;
+        els.btnPrintSingleSub.classList.add("hidden");
+        els.subModalTitle.textContent = `Đề & Lời giải — ${ex.title || code} (${ex.code || code})`;
+        let html = `<div style="margin-bottom:10px;font-size:13px;color:var(--lb-muted);">Thời gian: <b>${ex.duration_min} phút</b> · Tổng: <b>${qs.length} câu</b> · Lời giải: <b>${Object.keys(sols).length}/${qs.length} câu</b></div>`;
+        for (let i = 0; i < qs.length; i++) {
+          const q = qs[i];
+          let keyTxt = "";
+          if (q.part === 1) keyTxt = (ak.part1 && ak.part1[q.id]) || "—";
+          else if (q.part === 2) {
+            const m = (ak.part2 && ak.part2[q.id]) || {};
+            keyTxt = ["a", "b", "c", "d"].map((k) => `${k}:${m[k] === true ? "Đ" : m[k] === false ? "S" : "—"}`).join(", ");
+          } else keyTxt = (ak.part3 && ak.part3[q.id]) || "—";
+          html += `<article class="lb-q-item" style="margin-bottom:8px;">`;
+          html += `<div class="lb-between" style="margin-bottom:4px;"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span><span class="lb-badge lb-badge-ok">Đáp án: ${escapeHtml(String(keyTxt))}</span></div>`;
+          html += `<div class="lb-q-stem">${q.stem_html}</div>`;
+          if (sols[q.id]) {
+            html += `<details open class="lb-sol-box"><summary class="lb-sol-summary">Lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
+          }
+          html += `</article>`;
+        }
+        els.subModalBody.innerHTML = html;
+        if (API && API.renderMathIn) API.renderMathIn(els.subModalBody);
+        els.subModal.classList.remove("hidden");
+        setBanner("", "info");
+      } catch (err) { setBanner(err.message || "Không tải được đề & lời giải.", "err"); }
+      return;
+    }
+
     const viewBtn = ev.target.closest("[data-view-res]");
     if (viewBtn) { openExamResults(viewBtn.dataset.viewRes); return; }
     const insBtn = ev.target.closest("[data-inspect-sub]");

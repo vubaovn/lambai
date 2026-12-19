@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d19");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d20");
   API.initEcoNav();
 
   const els = {
@@ -260,6 +260,8 @@
       els.resultSummary.innerHTML = sumHtml;
       els.resultDetails.innerHTML = "";
       els.btnPrintResult.classList.add("hidden");
+      const oldTog = document.getElementById("btnToggleAllSolutions");
+      if (oldTog) oldTog.classList.add("hidden");
       return;
     }
 
@@ -276,6 +278,8 @@
       sumHtml += `</div>`;
       els.resultSummary.innerHTML = sumHtml;
       els.resultDetails.innerHTML = "";
+      const oldTog = document.getElementById("btnToggleAllSolutions");
+      if (oldTog) oldTog.classList.add("hidden");
       return;
     }
 
@@ -330,13 +334,35 @@
       }
 
       if (sols[q.id]) {
-        dHtml += `<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;color:var(--lb-accent);">Xem lời giải chi tiết</summary><div style="padding:8px 0;">${sols[q.id]}</div></details>`;
+        dHtml += `<details class="lb-sol-box"><summary class="lb-sol-summary">Xem lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
       }
       dHtml += `</article>`;
     }
 
     els.resultDetails.innerHTML = dHtml;
     renderMathSafe(els.resultDetails);
+
+    const hasSol = Object.keys(sols).length > 0;
+    let toggleAllBtn = document.getElementById("btnToggleAllSolutions");
+    if (hasSol && !toggleAllBtn && els.btnPrintResult && els.btnPrintResult.parentNode) {
+      toggleAllBtn = document.createElement("button");
+      toggleAllBtn.id = "btnToggleAllSolutions";
+      toggleAllBtn.type = "button";
+      toggleAllBtn.className = "lb-btn lb-btn-sm";
+      toggleAllBtn.textContent = "Mở tất cả lời giải";
+      toggleAllBtn.addEventListener("click", () => {
+        const details = els.resultDetails.querySelectorAll("details.lb-sol-box");
+        if (!details.length) return;
+        const anyClosed = Array.prototype.some.call(details, (d) => !d.open);
+        for (let k = 0; k < details.length; k++) details[k].open = anyClosed;
+        toggleAllBtn.textContent = anyClosed ? "Thu gọn tất cả lời giải" : "Mở tất cả lời giải";
+      });
+      els.btnPrintResult.parentNode.insertBefore(toggleAllBtn, els.btnPrintResult);
+    }
+    if (toggleAllBtn) {
+      toggleAllBtn.classList.toggle("hidden", !hasSol);
+      toggleAllBtn.textContent = "Mở tất cả lời giải";
+    }
   }
 
   function escapeHtml(s) {

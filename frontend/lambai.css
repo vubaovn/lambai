@@ -437,3 +437,26 @@ main#top .vb-card h3 {
   .vb-card { border: none; box-shadow: none; background: #ffffff; padding: 0; }
   .lb-print-page { page-break-after: always; }
 }
+
+/* Khung lời giải chi tiết nổi bật */
+.lb-sol-box {
+  margin-top: 8px;
+  border: 1px solid #99f6e4;
+  border-radius: 9px;
+  background: #f0fdfa;
+  padding: 6px 10px;
+}
+.lb-sol-summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--lb-accent);
+  user-select: none;
+}
+.lb-sol-body {
+  padding: 8px 2px 4px;
+  font-size: 13.5px;
+  color: var(--lb-text);
+  border-top: 1px dashed #99f6e4;
+  margin-top: 6px;
+}
