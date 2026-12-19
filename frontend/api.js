@@ -1,14 +1,14 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d4)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d5)
  * - Edge API (same-origin Cloudflare Pages Functions + D1): 100% student traffic + teacher results (0s cold start, 24/7)
- * - Parser API (Render lambai-api): ONLY used when teacher uploads a .docx file to parse (with Option A wake/poll/resume)
+ * - Parser API (Render lambai-vb-api): ONLY used when teacher uploads a .docx file to parse (with Option A wake/poll/resume)
  */
 (function (global) {
   "use strict";
 
   const isLocal = (location.hostname === "localhost" || location.hostname === "127.0.0.1");
   const EDGE_BASE = (localStorage.getItem("lambai_edge_override") || (isLocal ? "http://127.0.0.1:8000" : "")).replace(/\/+$/, "");
-  const PARSER_BASE = (localStorage.getItem("lambai_parser_override") || (isLocal ? "http://127.0.0.1:8000" : "https://lambai-api.onrender.com")).replace(/\/+$/, "");
+  const PARSER_BASE = (localStorage.getItem("lambai_parser_override") || (isLocal ? "http://127.0.0.1:8000" : "https://lambai-vb-api.onrender.com")).replace(/\/+$/, "");
 
   const WARM_WINDOW_MS = 10 * 60 * 1000;
   let _lastParserOkAt = 0;

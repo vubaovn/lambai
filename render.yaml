@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: lambai-api
+    name: lambai-vb-api
     runtime: docker
     rootDir: backend
     plan: free

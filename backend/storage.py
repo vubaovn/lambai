@@ -1,5 +1,5 @@
 """
-Dual-mode persistent storage for Làm Bài VB (lambai-api):
+Dual-mode persistent storage for Làm Bài VB (lambai-vb-api):
   1. Production (Cloudflare D1 REST API): auto-enabled when CF_ACCOUNT_ID,
      CF_D1_DATABASE_ID, and CF_API_TOKEN are set in Render Environment Variables.
      Survives all Render Free restarts and redeploys at $0 cost.

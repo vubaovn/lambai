@@ -1,15 +1,15 @@
 /**
- * Làm Bài VB — Cloudflare Pages Functions API (v1.0-b1-d4)
+ * Làm Bài VB — Cloudflare Pages Functions API (v1.0-b1-d5)
  * Handles 100% of Student Exam & Submission traffic + Teacher Exam/Result Management on Cloudflare Edge + D1.
  * Zero Render dependency for students (no cold starts, 24/7 availability).
  *
  * Required Cloudflare Pages Bindings & Env Vars:
  *   - D1 Database Binding: Variable name = DB (database: lambai_db)
  *   - Env Var: ADMIN_PIN (teacher login PIN)
- *   - Env Var: TOKEN_SECRET (shared with Render lambai-api for parse-docx auth)
+ *   - Env Var: TOKEN_SECRET (shared with Render lambai-vb-api for parse-docx auth)
  */
 
-const APP_VERSION = "v1.0-b1-d4";
+const APP_VERSION = "v1.0-b1-d5";
 
 function jsonResp(data, status = 200) {
   return new Response(JSON.stringify(data), {

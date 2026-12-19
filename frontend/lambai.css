@@ -75,7 +75,7 @@ body {
   text-decoration: none;
   font-size: 13px;
   font-weight: 600;
-  padding: 5px 10px;
+  padding: 4px 8px;
   border-radius: 6px;
   white-space: nowrap;
   color: var(--lb-primary);
@@ -151,7 +151,7 @@ body {
   color: var(--lb-err);
   border-color: #fca5a5;
 }
-.lb-btn-sm { padding: 5px 10px; font-size: 13px; }
+.lb-btn-sm { padding: 4px 8px; font-size: 13px; }
 
 .lb-input, .lb-select {
   width: 100%;

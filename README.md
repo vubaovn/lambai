@@ -7,7 +7,7 @@
 ### 1. Đẩy mã nguồn lên GitHub (`lambai`)
 Đẩy toàn bộ thư mục này lên repository `lambai` của bạn.
 
-### 2. Triển khai Backend (`lambai-api` trên Render)
+### 2. Triển khai Backend (`lambai-vb-api` trên Render)
 1. Vào Render → **New +** → **Blueprint** (hoặc **Web Service**) → chọn repo `lambai`.
 2. Nếu tạo thủ công: Root Directory = `backend`, Runtime = `Docker`, Health Check Path = `/api/health`.
 3. Cài các biến môi trường (Environment Variables):
