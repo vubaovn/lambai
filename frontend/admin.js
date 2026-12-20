@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d21");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d22");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -413,7 +413,7 @@
         `<button type="button" class="lb-btn lb-btn-sm" data-preview-code="${escapeHtml(ex.code)}">Xem đề &amp; LG</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
-        `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` +
+        ((isSuper || (ex.submission_count || 0) === 0) ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
         `</td></tr>`;
     }).join("");
   }
@@ -486,6 +486,7 @@
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-inspect-sub="${escapeHtml(s.id)}">Xem bài</button>` +
         `<a class="lb-btn lb-btn-sm" style="text-decoration:none;" href="./?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}&gv=1" target="_blank" rel="noopener">Mở trang</a>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}">Copy link HS</button>` +
+        (authRole === "super" ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-sub="${escapeHtml(s.id)}" data-del-sub-name="${escapeHtml(s.student_name)}">Xóa bài</button>` : "") +
         `</td>` +
         `</tr>`;
       }).join("");
@@ -783,10 +784,31 @@
     if (viewBtn) { openExamResults(viewBtn.dataset.viewRes); return; }
     const insBtn = ev.target.closest("[data-inspect-sub]");
     if (insBtn) { inspectSubmission(insBtn.dataset.inspectSub); return; }
+    const delSubBtn = ev.target.closest("[data-del-sub]");
+    if (delSubBtn) {
+      if (authRole !== "super") {
+        setBanner("Chỉ Quản trị mới được phép xóa kết quả bài làm của học sinh.", "err");
+        return;
+      }
+      const subId = delSubBtn.dataset.delSub;
+      const stuName = delSubBtn.dataset.delSubName || subId;
+      if (!confirm(`Xóa kết quả bài làm của học sinh "${stuName}"? Thao tác này không thể hoàn tác.`)) return;
+      try {
+        await API.apiRequest(`/api/super/submissions/${encodeURIComponent(subId)}`, { method: "DELETE", headers: authHeaders() });
+        setBanner(`Đã xóa bài làm của học sinh "${stuName}".`, "ok");
+        if (activeResults && activeResults.exam) await openExamResults(activeResults.exam.code);
+        loadExams();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+
     const delBtn = ev.target.closest("[data-del-code]");
     if (delBtn) {
       const code = delBtn.dataset.delCode;
-      if (!confirm(`Xóa đề ${code} và toàn bộ bài nộp của học sinh?`)) return;
+      const msg = authRole === "super"
+        ? `Xóa đề ${code} và toàn bộ bài nộp của học sinh?`
+        : `Xóa đề nháp ${code} (chưa có bài nộp)?`;
+      if (!confirm(msg)) return;
       try {
         await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, { method: "DELETE", headers: authHeaders() });
         loadExams();

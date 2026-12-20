@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d10)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d22)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d10";
+const APP_VERSION = "v1.0-b1-d22";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
@@ -279,8 +279,12 @@ function csvCell(v) {
   return s;
 }
 
+function normOwner(val) {
+  return String(val || "admin").trim().toLowerCase();
+}
+
 function canManageExam(user, ex) {
-  return user.role === "super" || (ex.owner_id || "admin") === user.username;
+  return user.role === "super" || normOwner(ex.owner_id) === normOwner(user.username);
 }
 
 export async function onRequest(context) {
@@ -511,6 +515,15 @@ export async function onRequest(context) {
         return jsonResp({ status: "deleted", username: uname });
       }
 
+      // DELETE /api/super/submissions/:subId (Super Admin ONLY — teachers cannot delete student submissions)
+      if (method === "DELETE" && segments.length === 3 && segments[1] === "submissions") {
+        const subId = decodeURIComponent(segments[2]).trim().toLowerCase();
+        const existingSub = await env.DB.prepare("SELECT id, exam_code, student_name FROM submissions WHERE id = ?").bind(subId).first();
+        if (!existingSub) return errResp("Không tìm thấy bài làm cần xóa.", 404);
+        await env.DB.prepare("DELETE FROM submissions WHERE id = ?").bind(subId).run();
+        return jsonResp({ status: "deleted", id: subId, exam_code: existingSub.exam_code, student_name: existingSub.student_name });
+      }
+
       // POST /api/super/cleanup — safe D1 cleanup actions
       if (method === "POST" && segments[1] === "cleanup") {
         const body = await request.json().catch(() => ({}));
@@ -587,9 +600,9 @@ export async function onRequest(context) {
         : `SELECT e.code, e.title, e.owner_id, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
-           FROM exams e WHERE e.owner_id = ? ORDER BY e.created_at DESC`;
+           FROM exams e WHERE LOWER(TRIM(e.owner_id)) = ? ORDER BY e.created_at DESC`;
       const stmt = env.DB.prepare(sql);
-      const { results } = user.role === "super" ? await stmt.all() : await stmt.bind(user.username).all();
+      const { results } = user.role === "super" ? await stmt.all() : await stmt.bind(normOwner(user.username)).all();
       const exams = (results || []).map((r) => ({
         code: r.code, title: r.title, owner_id: r.owner_id || "admin",
         duration_min: r.duration_min, result_mode: r.result_mode,
@@ -605,7 +618,7 @@ export async function onRequest(context) {
       let code = String(body.code || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase();
       if (code.length < 3) code = randomHex(3);
       const existing = await env.DB.prepare("SELECT owner_id FROM exams WHERE code = ?").bind(code).first();
-      if (existing && user.role !== "super" && (existing.owner_id || "admin") !== user.username) {
+      if (existing && user.role !== "super" && normOwner(existing.owner_id) !== normOwner(user.username)) {
         return errResp("Mã đề này đã thuộc về giáo viên khác. Vui lòng chọn mã đề khác.", 403);
       }
 
@@ -613,7 +626,7 @@ export async function onRequest(context) {
       const durationMin = Math.min(360, Math.max(1, parseInt(body.duration_min, 10) || 60));
       const resultMode = ["immediate", "score_only", "locked"].includes(body.result_mode) ? body.result_mode : "immediate";
       const now = nowIso();
-      const ownerId = existing ? (existing.owner_id || user.username) : user.username;
+      const ownerId = existing ? normOwner(existing.owner_id) : normOwner(user.username);
 
       await env.DB.prepare(
         `INSERT INTO exams (
@@ -663,6 +676,12 @@ export async function onRequest(context) {
       const exRow = await env.DB.prepare("SELECT owner_id FROM exams WHERE code = ?").bind(code).first();
       if (!exRow) return errResp("Không tìm thấy mã đề.", 404);
       if (!canManageExam(user, exRow)) return errResp("Bạn không có quyền xóa đề này.", 403);
+      if (user.role !== "super") {
+        const subCntRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM submissions WHERE exam_code = ?").bind(code).first();
+        if ((subCntRow?.cnt || 0) > 0) {
+          return errResp("Đề đã có bài làm của học sinh, chỉ Quản trị mới được phép xóa. Giáo viên chỉ có thể bấm Khóa đề.", 403);
+        }
+      }
       await env.DB.prepare("DELETE FROM submissions WHERE exam_code = ?").bind(code).run();
       await env.DB.prepare("DELETE FROM exams WHERE code = ?").bind(code).run();
       return jsonResp({ status: "deleted", code });
