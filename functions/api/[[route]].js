@@ -727,14 +727,34 @@ export async function onRequest(context) {
       const subs = (results || []).map(hydrateSub);
       const questions = (ex.exam_data && ex.exam_data.questions) || [];
 
-      const header = ["STT", "Họ và tên", "Lớp", "SBD", "Tổng điểm", "Phần I", "Phần II", "Phần III", "Thời gian (giây)", "Nộp lúc"];
+      const fmtVnTime = (isoStr) => {
+        const ms = Date.parse(isoStr);
+        if (Number.isNaN(ms)) return String(isoStr || "");
+        const d = new Date(ms + 7 * 3600 * 1000);
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+      };
+      const fmtDur = (sec) => {
+        const t = Math.max(0, parseInt(sec, 10) || 0);
+        const h = Math.floor(t / 3600);
+        const m = Math.floor((t % 3600) / 60);
+        const s0 = t % 60;
+        const pad = (n) => String(n).padStart(2, "0");
+        if (h > 0) return `${h}g ${pad(m)}p ${pad(s0)}s`;
+        if (m > 0) return `${m}p ${pad(s0)}s`;
+        return `${s0}s`;
+      };
+      const header = ["STT", "Họ và tên", "Lớp", "SBD", "Tổng điểm", "Phần I", "Phần II", "Phần III", "Bắt đầu", "Kết thúc", "Tổng thời gian"];
       for (const q of questions) header.push(`P${q.part}-C${q.number}`);
 
       const lines = [header.map(csvCell).join(",")];
       subs.forEach((s, idx) => {
+        const endMs = Date.parse(s.submitted_at);
+        const startIso = Number.isNaN(endMs) ? "" : new Date(endMs - Math.max(0, parseInt(s.duration_sec, 10) || 0) * 1000).toISOString();
         const row = [
           idx + 1, s.student_name, s.student_class, s.student_sbd,
-          s.score_total, s.score_p1, s.score_p2, s.score_p3, s.duration_sec, s.submitted_at,
+          s.score_total, s.score_p1, s.score_p2, s.score_p3,
+          startIso ? fmtVnTime(startIso) : "", fmtVnTime(s.submitted_at), fmtDur(s.duration_sec),
         ];
         for (const q of questions) {
           const d = (s.grading && s.grading.details && s.grading.details[q.id]) || {};

@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d20");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d21");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -433,28 +433,62 @@
     }
   }
 
+  function formatDateTimeVN(isoStr) {
+    if (!isoStr) return "—";
+    const ms = Date.parse(isoStr);
+    if (Number.isNaN(ms)) return String(isoStr).replace("T", " ").replace("Z", "");
+    const d = new Date(ms + 7 * 3600 * 1000);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  }
+
+  function getStartedIso(submittedIso, durationSec) {
+    const ms = Date.parse(submittedIso);
+    if (Number.isNaN(ms)) return "";
+    const durMs = Math.max(0, parseInt(durationSec, 10) || 0) * 1000;
+    return new Date(ms - durMs).toISOString();
+  }
+
+  function formatDurationVN(sec) {
+    const total = Math.max(0, parseInt(sec, 10) || 0);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    if (h > 0) return `${h}g ${pad(m)}p ${pad(s)}s`;
+    if (m > 0) return `${m}p ${pad(s)}s`;
+    return `${s}s`;
+  }
+
   function renderResultsPanel() {
     const { exam, submissions, question_stats } = activeResults;
     els.resultsPanel.classList.remove("hidden");
     els.resExamTitle.textContent = `Kết quả: ${exam.title} (${submissions.length} bài nộp)`;
 
     if (!submissions.length) {
-      els.submissionsBody.innerHTML = `<tr><td colspan="8" style="color:var(--lb-muted);">Chưa có học sinh nào nộp bài.</td></tr>`;
+      els.submissionsBody.innerHTML = `<tr><td colspan="10" style="color:var(--lb-muted);">Chưa có học sinh nào nộp bài.</td></tr>`;
     } else {
-      els.submissionsBody.innerHTML = submissions.map((s, idx) => `<tr>` +
+      els.submissionsBody.innerHTML = submissions.map((s, idx) => {
+        const startText = formatDateTimeVN(getStartedIso(s.submitted_at, s.duration_sec));
+        const endText = formatDateTimeVN(s.submitted_at);
+        const durText = formatDurationVN(s.duration_sec);
+        return `<tr>` +
         `<td>${idx + 1}</td>` +
         `<td><strong>${escapeHtml(s.student_name)}</strong></td>` +
         `<td>${escapeHtml(s.student_class)}</td>` +
         `<td>${escapeHtml(s.student_sbd)}</td>` +
         `<td><strong>${s.score_total}</strong> / ${exam.scoring.max_score}</td>` +
         `<td>${s.score_p1} / ${s.score_p2} / ${s.score_p3}</td>` +
-        `<td style="font-size:12px;">${escapeHtml(s.submitted_at.replace("T", " ").replace("Z", ""))}</td>` +
+        `<td style="font-size:12px;white-space:nowrap;">${escapeHtml(startText)}</td>` +
+        `<td style="font-size:12px;white-space:nowrap;">${escapeHtml(endText)}</td>` +
+        `<td style="font-size:12px;white-space:nowrap;font-weight:700;">${escapeHtml(durText)}</td>` +
         `<td class="lb-row">` +
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-inspect-sub="${escapeHtml(s.id)}">Xem bài</button>` +
         `<a class="lb-btn lb-btn-sm" style="text-decoration:none;" href="./?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}&gv=1" target="_blank" rel="noopener">Mở trang</a>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}">Copy link HS</button>` +
         `</td>` +
-        `</tr>`).join("");
+        `</tr>`;
+      }).join("");
     }
 
     els.qStatsBody.innerHTML = (question_stats || []).map((st) => {
@@ -472,6 +506,10 @@
     const det = sub.grading.details || {};
     let html = `<div class="lb-print-page" style="padding:12px 0;">`;
     html += `<h3 style="margin:0 0 6px;">PHIẾU KẾT QUẢ BÀI LÀM — ${escapeHtml(exam.title)}</h3>`;
+    const _st = formatDateTimeVN(getStartedIso(sub.submitted_at, sub.duration_sec));
+    const _et = formatDateTimeVN(sub.submitted_at);
+    const _dt = formatDurationVN(sub.duration_sec);
+    html += `<div style="font-size:12px;color:#475569;margin-bottom:6px;">Bắt đầu: <b>${escapeHtml(_st)}</b> · Kết thúc: <b>${escapeHtml(_et)}</b> · Tổng thời gian: <b>${escapeHtml(_dt)}</b></div>`;
     html += `<div style="font-size:14px;margin-bottom:8px;">Học sinh: <strong>${escapeHtml(sub.student_name)}</strong>` +
       (sub.student_class ? ` · Lớp: <strong>${escapeHtml(sub.student_class)}</strong>` : "") +
       (sub.student_sbd ? ` · SBD: <strong>${escapeHtml(sub.student_sbd)}</strong>` : "") +
