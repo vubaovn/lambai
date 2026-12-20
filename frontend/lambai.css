@@ -358,11 +358,64 @@ main#top .vb-card h3 {
   .lb-exam-layout { grid-template-columns: 1fr; }
   .lb-sheet-sticky { position: static; max-height: none; }
 }
+/* === BẢNG TỔNG KẾT ĐIỂM (PHẦN I, II, III CÙNG 1 DÒNG, CHỈ TRÀN KHI KHÔNG ĐỦ CHỖ) === */
+.lb-score-wrap {
+  background: #f8fafc;
+  border: 1px solid var(--vb-border-inner, #e5dcd0);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.lb-score-board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  align-items: stretch;
+}
+.lb-score-total {
+  flex: 1 1 150px;
+  background: #ffffff;
+  border: 1px solid var(--vb-border-inner, #e5dcd0);
+  border-radius: 9px;
+  padding: 8px 10px;
+  text-align: center;
+}
+.lb-score-parts {
+  flex: 3 1 260px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lb-score-part {
+  flex: 1 1 82px;
+  min-width: 74px;
+  background: #ffffff;
+  border: 1px solid var(--vb-border-inner, #e5dcd0);
+  border-radius: 9px;
+  padding: 8px 6px;
+  text-align: center;
+}
+.lb-score-lbl { font-size: 11.5px; font-weight: 700; color: var(--lb-muted); letter-spacing: 0.2px; }
+.lb-score-val-main { font-size: 24px; font-weight: 800; color: var(--lb-primary); line-height: 1.2; margin-top: 2px; }
+.lb-score-val { font-size: 18px; font-weight: 800; color: var(--lb-text); line-height: 1.25; margin-top: 2px; }
+
 @media (max-width: 768px) {
-  .main-stack { margin: 8px auto 18px; gap: 8px; }
-  .lb-inner-panel, .lb-hero-body { padding: 10px 8px; }
-  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4 { grid-template-columns: 1fr; }
-  .lb-q-item { padding: 9px 8px; }
+  main#top.vb-container { padding-left: 3px !important; padding-right: 3px !important; }
+  main#top .vb-card { padding: 8px 6px !important; border-radius: 10px; }
+  .main-stack { margin: 6px auto 14px; gap: 6px; }
+  .lb-inner-panel, .lb-hero-body { padding: 8px 6px; border-radius: 8px; }
+  .lb-score-wrap { padding: 8px 6px; border-radius: 8px; margin-bottom: 8px; }
+  .lb-score-board { gap: 6px; }
+  .lb-score-total { flex: 1 1 100%; padding: 6px 8px; }
+  .lb-score-parts { flex: 1 1 100%; gap: 5px; }
+  .lb-score-part { flex: 1 1 78px; padding: 6px 4px; }
+  .lb-score-val-main { font-size: 22px; }
+  .lb-score-val { font-size: 16.5px; }
+  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4 { grid-template-columns: 1fr; gap: 6px; }
+  .lb-q-item { padding: 8px 6px; border-radius: 8px; margin-bottom: 8px; }
+  .lb-opt-btn { padding: 8px 8px; }
+  .lb-tf-row { padding: 6px 6px; }
 }
 
 

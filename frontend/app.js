@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d23");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d24");
   API.initEcoNav();
 
   const els = {
@@ -245,7 +245,7 @@
     showOnly(els.viewResult);
     lastLookupUrl = res.lookup_url || location.href;
 
-    let sumHtml = `<div class="lb-card" style="background:#f8fafc;">`;
+    let sumHtml = `<div class="lb-score-wrap">`;
     sumHtml += `<h3 style="margin-top:0;">${escapeHtml(res.exam_title)}</h3>`;
     sumHtml += `<div class="lb-row" style="gap:16px;font-size:14px;margin-bottom:8px;">` +
       `<span><strong>Học sinh:</strong> ${escapeHtml(res.student_name)}</span>` +
@@ -266,11 +266,13 @@
     }
 
     els.btnPrintResult.classList.remove("hidden");
-    sumHtml += `<div class="lb-grid-4" style="margin-top:10px;">` +
-      `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">TỔNG ĐIỂM</div><div style="font-size:24px;font-weight:800;color:var(--lb-primary);">${res.score_total} / ${res.max_score}</div></div>` +
-      `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">PHẦN I</div><div style="font-size:18px;font-weight:700;">${res.score_p1}</div></div>` +
-      `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">PHẦN II</div><div style="font-size:18px;font-weight:700;">${res.score_p2}</div></div>` +
-      `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">PHẦN III</div><div style="font-size:18px;font-weight:700;">${res.score_p3}</div></div>` +
+    sumHtml += `<div class="lb-score-board">` +
+      `<div class="lb-score-total"><div class="lb-score-lbl">TỔNG ĐIỂM</div><div class="lb-score-val-main">${res.score_total} / ${res.max_score}</div></div>` +
+      `<div class="lb-score-parts">` +
+        `<div class="lb-score-part"><div class="lb-score-lbl">PHẦN I</div><div class="lb-score-val">${res.score_p1}</div></div>` +
+        `<div class="lb-score-part"><div class="lb-score-lbl">PHẦN II</div><div class="lb-score-val">${res.score_p2}</div></div>` +
+        `<div class="lb-score-part"><div class="lb-score-lbl">PHẦN III</div><div class="lb-score-val">${res.score_p3}</div></div>` +
+      `</div>` +
       `</div>`;
 
     if (res.result_mode === "score_only") {
