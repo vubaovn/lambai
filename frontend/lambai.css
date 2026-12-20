@@ -402,20 +402,20 @@ main#top .vb-card h3 {
 
 @media (max-width: 768px) {
   main#top.vb-container { padding-left: 3px !important; padding-right: 3px !important; }
-  main#top .vb-card { padding: 8px 6px !important; border-radius: 10px; }
-  .main-stack { margin: 6px auto 14px; gap: 6px; }
-  .lb-inner-panel, .lb-hero-body { padding: 8px 6px; border-radius: 8px; }
-  .lb-score-wrap { padding: 8px 6px; border-radius: 8px; margin-bottom: 8px; }
-  .lb-score-board { gap: 6px; }
-  .lb-score-total { flex: 1 1 100%; padding: 6px 8px; }
-  .lb-score-parts { flex: 1 1 100%; gap: 5px; }
-  .lb-score-part { flex: 1 1 78px; padding: 6px 4px; }
+  main#top .vb-card { padding: 6px 3px !important; border-radius: 9px; }
+  .main-stack { margin: 5px auto 12px; gap: 5px; }
+  .lb-inner-panel, .lb-hero-body { padding: 6px 3px; border-radius: 8px; }
+  .lb-score-wrap { padding: 6px 3px; border-radius: 8px; margin-bottom: 6px; }
+  .lb-score-board { gap: 5px; }
+  .lb-score-total { flex: 1 1 100%; padding: 6px 6px; }
+  .lb-score-parts { flex: 1 1 100%; gap: 4px; }
+  .lb-score-part { flex: 1 1 76px; padding: 6px 3px; }
   .lb-score-val-main { font-size: 22px; }
   .lb-score-val { font-size: 16.5px; }
-  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4 { grid-template-columns: 1fr; gap: 6px; }
-  .lb-q-item { padding: 8px 6px; border-radius: 8px; margin-bottom: 8px; }
-  .lb-opt-btn { padding: 8px 8px; }
-  .lb-tf-row { padding: 6px 6px; }
+  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4 { grid-template-columns: 1fr; gap: 5px; }
+  .lb-q-item { padding: 7px 3px; border-radius: 8px; margin-bottom: 6px; }
+  .lb-opt-btn { padding: 7px 6px; }
+  .lb-tf-row { padding: 6px 4px; }
 }
 
 

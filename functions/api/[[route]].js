@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d24)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d25)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d24";
+const APP_VERSION = "v1.0-b1-d25";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
