@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d22");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d23");
   API.initEcoNav();
 
   const els = {
@@ -290,17 +290,39 @@
     const qs = res.questions || [];
     const det = res.details || {};
     const sols = res.solutions || {};
-    let dHtml = "";
+    const isQuestionWrong = (q, d) => {
+      if (!d || !d.is_correct) return true;
+      if (q.part === 2) {
+        const items = d.items || {};
+        for (const l of ["a", "b", "c", "d"]) {
+          if (q.options && q.options[l] !== undefined && !(items[l] && items[l].is_correct)) return true;
+        }
+      }
+      return false;
+    };
+    let wrongCount = 0;
+    for (let i = 0; i < qs.length; i++) {
+      if (isQuestionWrong(qs[i], det[qs[i].id] || {})) wrongCount++;
+    }
+    let dHtml = `<div class="lb-between" style="margin:6px 0 10px;padding:8px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;">` +
+      `<label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13.5px;font-weight:700;color:#9a3412;user-select:none;">` +
+      `<input type="checkbox" id="chkOnlyWrongStudent" style="width:16px;height:16px;accent-color:#dc2626;cursor:pointer;" />` +
+      `<span>Chỉ hiện câu sai (${wrongCount}/${qs.length} câu)</span>` +
+      `</label>` +
+      `<span style="font-size:12px;color:#78716c;">Gồm câu chọn sai hoặc có ý sai</span>` +
+      `</div>` +
+      `<div id="studentNoWrongMsg" class="lb-banner lb-banner-ok hidden" style="margin-bottom:10px;">Chúc mừng! Bài làm không có câu sai nào.</div>`;
 
     for (let i = 0; i < qs.length; i++) {
       const q = qs[i];
       const d = det[q.id] || {};
+      const wrongFlag = isQuestionWrong(q, d);
       const cls = d.is_correct ? "is-ok" : "is-err";
       const badge = d.is_correct
         ? `<span class="lb-badge lb-badge-ok">Đúng (+${d.score}đ)</span>`
         : `<span class="lb-badge lb-badge-err">Sai (+${d.score || 0}đ)</span>`;
 
-      dHtml += `<article class="lb-q-item ${cls}">`;
+      dHtml += `<article class="lb-q-item ${cls}" data-wrong="${wrongFlag ? "1" : "0"}">`;
       dHtml += `<div class="lb-between" style="margin-bottom:6px;"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span>${badge}</div>`;
       dHtml += `<div class="lb-q-stem">${q.stem_html}</div>`;
 
@@ -341,6 +363,22 @@
 
     els.resultDetails.innerHTML = dHtml;
     renderMathSafe(els.resultDetails);
+
+    const chkWrongStu = document.getElementById("chkOnlyWrongStudent");
+    if (chkWrongStu) {
+      chkWrongStu.addEventListener("change", () => {
+        const onlyWrong = chkWrongStu.checked;
+        const cards = els.resultDetails.querySelectorAll("article.lb-q-item");
+        let shown = 0;
+        for (let k = 0; k < cards.length; k++) {
+          const hide = onlyWrong && cards[k].dataset.wrong !== "1";
+          cards[k].classList.toggle("hidden", hide);
+          if (!hide) shown++;
+        }
+        const noWrongEl = document.getElementById("studentNoWrongMsg");
+        if (noWrongEl) noWrongEl.classList.toggle("hidden", !(onlyWrong && shown === 0));
+      });
+    }
 
     const hasSol = Object.keys(sols).length > 0;
     let toggleAllBtn = document.getElementById("btnToggleAllSolutions");

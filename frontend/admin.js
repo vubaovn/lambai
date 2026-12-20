@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d22");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d23");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -543,20 +543,43 @@
     const det = (sub.grading && sub.grading.details) || {};
     const sols = exam.solutions || {};
     const shareUrl = `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(sub.id)}`;
+    const qsList = exam.questions || [];
+    const isQWrong = (q, d) => {
+      if (!d || !d.is_correct) return true;
+      if (q.part === 2) {
+        const items = d.items || {};
+        for (const l of ["a", "b", "c", "d"]) {
+          if (q.options && q.options[l] !== undefined && !(items[l] && items[l].is_correct)) return true;
+        }
+      }
+      return false;
+    };
+    let wrongCount = 0;
+    for (const q of qsList) {
+      if (isQWrong(q, det[q.id] || {})) wrongCount++;
+    }
+
     let html = `<div class="lb-card" style="background:#f8fafc;margin-bottom:10px;">` +
-      `<div class="lb-between">` +
+      `<div class="lb-between" style="gap:8px;flex-wrap:wrap;">` +
       `<div><strong>${escapeHtml(sub.student_name)}</strong>${sub.student_class ? " · Lớp " + escapeHtml(sub.student_class) : ""}${sub.student_sbd ? " · SBD " + escapeHtml(sub.student_sbd) : ""}` +
       ` · Tổng: <strong style="color:var(--lb-primary);">${sub.score_total}/${exam.scoring.max_score}đ</strong> (P.I: ${sub.score_p1} · P.II: ${sub.score_p2} · P.III: ${sub.score_p3})</div>` +
+      `<div class="lb-row" style="gap:8px;align-items:center;">` +
+      `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;color:#9a3412;padding:4px 10px;border-radius:8px;background:#fff7ed;border:1px solid #fed7aa;user-select:none;">` +
+      `<input type="checkbox" id="chkOnlyWrongModal" style="width:15px;height:15px;accent-color:#dc2626;cursor:pointer;" />` +
+      `<span>Chỉ hiện câu sai (${wrongCount}/${qsList.length})</span>` +
+      `</label>` +
       `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(shareUrl)}">Copy link gửi HS</button>` +
-      `</div></div>`;
+      `</div></div></div>` +
+      `<div id="modalNoWrongMsg" class="lb-banner lb-banner-ok hidden" style="margin-bottom:10px;">Học sinh làm đúng 100%, không có câu sai nào.</div>`;
 
-    for (const q of (exam.questions || [])) {
+    for (const q of qsList) {
       const d = det[q.id] || {};
+      const wrongFlag = isQWrong(q, d);
       const cls = d.is_correct ? "is-ok" : "is-err";
       const badge = d.is_correct
         ? `<span class="lb-badge lb-badge-ok">Đúng (+${d.score}đ)</span>`
         : `<span class="lb-badge lb-badge-err">Sai (+${d.score || 0}/${d.max_score || 0}đ)</span>`;
-      html += `<article class="lb-q-item ${cls}">`;
+      html += `<article class="lb-q-item ${cls}" data-wrong="${wrongFlag ? "1" : "0"}">`;
       html += `<div class="lb-between" style="margin-bottom:6px;"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span>${badge}</div>`;
       html += `<div class="lb-q-stem">${q.stem_html}</div>`;
       if (q.part === 1) {
@@ -603,6 +626,21 @@
     els.subModalBody.innerHTML = buildFullStudentReviewHtml(activeResults.exam, sub);
     els.subModal.classList.remove("hidden");
     API.renderMathIn(els.subModalBody);
+    const chkModal = document.getElementById("chkOnlyWrongModal");
+    if (chkModal) {
+      chkModal.addEventListener("change", () => {
+        const onlyWrong = chkModal.checked;
+        const cards = els.subModalBody.querySelectorAll("article.lb-q-item");
+        let shown = 0;
+        for (let k = 0; k < cards.length; k++) {
+          const hide = onlyWrong && cards[k].dataset.wrong !== "1";
+          cards[k].classList.toggle("hidden", hide);
+          if (!hide) shown++;
+        }
+        const noWrongEl = document.getElementById("modalNoWrongMsg");
+        if (noWrongEl) noWrongEl.classList.toggle("hidden", !(onlyWrong && shown === 0));
+      });
+    }
   }
 
   async function downloadExcel() {
