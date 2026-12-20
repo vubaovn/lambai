@@ -14,11 +14,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d25" />
   <style id="ctMenuPriorityStyles">
-    /* VBLayoutEngine CSS loaded from cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v10b1d25 */
+    /* VBLayoutEngine CSS loaded from cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d3 */
   </style>
-  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v10b1d25" />
+  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d3" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d27" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm TN VB -->
@@ -221,7 +221,7 @@
             </div>
           </div>
 
-          <div class="vb-card" style="background:#f8fafc;margin-bottom:12px;">
+          <div class="vb-card lb-scoring-card">
             <div class="lb-between" style="margin-bottom:8px;">
               <strong>• Phần 1 (nhiều lựa chọn)</strong>
               <span id="sumP1Label" style="font-size:13px;color:var(--lb-muted);font-weight:600;">0 x 0.25 = 0 điểm</span>
@@ -464,17 +464,24 @@
       </div>
     </section>
 
-    <!-- Modal xem bài từng học sinh -->
-    <div id="subModal" class="lb-modal-backdrop hidden no-print">
-      <div class="lb-modal">
-        <div class="lb-between" style="margin-bottom:10px;">
-          <h3 id="subModalTitle" style="margin:0;">Chi tiết bài làm</h3>
-          <div class="lb-row">
+    <!-- Modal xem bài từng học sinh & Xem đề & Lời giải -->
+    <div id="subModal" class="lb-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="subModalTitle">
+      <div class="lb-modal" id="subModalPanel">
+        <div class="lb-modal-head no-print">
+          <h3 id="subModalTitle" class="lb-modal-title">Chi tiết bài làm</h3>
+          <div class="lb-row lb-modal-actions">
             <button id="btnPrintSingleSub" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Xuất phiếu PDF cho HS này</button>
-            <button id="btnCloseModal" class="lb-btn lb-btn-sm" type="button">Đóng</button>
+            <button id="btnCloseModal" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
           </div>
         </div>
-        <div id="subModalBody"></div>
+        <div id="subModalBody" class="lb-modal-body"></div>
+        <div class="lb-modal-footer no-print">
+          <button id="btnModalScrollTop" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-arrow-up"></i> Lên đầu trang</button>
+          <div class="lb-row lb-modal-actions">
+            <button id="btnPrintSingleSubBottom" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Xuất phiếu PDF cho HS này</button>
+            <button id="btnCloseModalBottom" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+          </div>
+        </div>
       </div>
     </div>
   </main>
@@ -512,17 +519,17 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d25"></script>
-  <script src="admin.js?v=v10b1d25"></script>
+  <script src="api.js?v=v10b1d27"></script>
+  <script src="admin.js?v=v10b1d27"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI VB",
-      ADMIN_VBD: "v1.0-b1-d25",
+      ADMIN_VBD: "v1.0-b1-d27",
       HOLD_MS: 5000
     };
   </script>
-  <script src="https://cdn.chamthi.io.vn/shell/vb-shell.v1.js"></script>
+  <script src="https://cdn.chamthi.io.vn/shell/vb-shell.v1.js?v=v11b2d3"></script>
 </body>
 </html>

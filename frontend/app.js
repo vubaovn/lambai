@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d25");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d27");
   API.initEcoNav();
 
   const els = {
@@ -28,6 +28,9 @@
     btnSubmitExam: document.getElementById("btnSubmitExam"),
     btnCopyLookup: document.getElementById("btnCopyLookup"),
     btnPrintResult: document.getElementById("btnPrintResult"),
+    btnExitResultTop: document.getElementById("btnExitResultTop"),
+    btnExitResultBottom: document.getElementById("btnExitResultBottom"),
+    btnScrollResultTop: document.getElementById("btnScrollResultTop"),
     resultSummary: document.getElementById("resultSummary"),
     resultDetails: document.getElementById("resultDetails"),
   };
@@ -247,7 +250,7 @@
 
     let sumHtml = `<div class="lb-score-wrap">`;
     sumHtml += `<h3 style="margin-top:0;">${escapeHtml(res.exam_title)}</h3>`;
-    sumHtml += `<div class="lb-row" style="gap:16px;font-size:14px;margin-bottom:8px;">` +
+    sumHtml += `<div class="lb-row lb-score-meta">` +
       `<span><strong>Học sinh:</strong> ${escapeHtml(res.student_name)}</span>` +
       (res.student_class ? `<span><strong>Lớp:</strong> ${escapeHtml(res.student_class)}</span>` : "") +
       (res.student_sbd ? `<span><strong>SBD:</strong> ${escapeHtml(res.student_sbd)}</span>` : "") +
@@ -306,12 +309,12 @@
     for (let i = 0; i < qs.length; i++) {
       if (isQuestionWrong(qs[i], det[qs[i].id] || {})) wrongCount++;
     }
-    let dHtml = `<div class="lb-between" style="margin:6px 0 10px;padding:8px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;">` +
-      `<label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13.5px;font-weight:700;color:#9a3412;user-select:none;">` +
-      `<input type="checkbox" id="chkOnlyWrongStudent" style="width:16px;height:16px;accent-color:#dc2626;cursor:pointer;" />` +
+    let dHtml = `<div class="lb-between lb-wrong-filter">` +
+      `<label class="lb-wrong-label">` +
+      `<input type="checkbox" id="chkOnlyWrongStudent" />` +
       `<span>Chỉ hiện câu sai (${wrongCount}/${qs.length} câu)</span>` +
       `</label>` +
-      `<span style="font-size:12px;color:#78716c;">Gồm câu chọn sai hoặc có ý sai</span>` +
+      `<span class="lb-wrong-hint">Gồm câu chọn sai hoặc có ý sai</span>` +
       `</div>` +
       `<div id="studentNoWrongMsg" class="lb-banner lb-banner-ok hidden" style="margin-bottom:10px;">Chúc mừng! Bài làm không có câu sai nào.</div>`;
 
@@ -325,7 +328,7 @@
         : `<span class="lb-badge lb-badge-err">Sai (+${d.score || 0}đ)</span>`;
 
       dHtml += `<article class="lb-q-item ${cls}" data-wrong="${wrongFlag ? "1" : "0"}">`;
-      dHtml += `<div class="lb-between" style="margin-bottom:6px;"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span>${badge}</div>`;
+      dHtml += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span>${badge}</div>`;
       dHtml += `<div class="lb-q-stem">${q.stem_html}</div>`;
 
       if (q.part === 1) {
@@ -480,7 +483,27 @@
   });
 
   els.btnSubmitExam.addEventListener("click", () => submitExam(false));
+  function exitResultView() {
+    const params = new URLSearchParams(location.search);
+    if (params.get("gv") === "1") {
+      if (window.opener && !window.opener.closed) {
+        window.close();
+        setTimeout(() => { location.href = "./admin.html"; }, 180);
+      } else {
+        location.href = "./admin.html";
+      }
+      return;
+    }
+    location.href = "./";
+  }
   els.btnPrintResult.addEventListener("click", () => window.print());
+  if (els.btnExitResultTop) els.btnExitResultTop.addEventListener("click", exitResultView);
+  if (els.btnExitResultBottom) els.btnExitResultBottom.addEventListener("click", exitResultView);
+  if (els.btnScrollResultTop) {
+    els.btnScrollResultTop.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
   els.btnCopyLookup.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(lastLookupUrl);

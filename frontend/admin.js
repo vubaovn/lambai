@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d25");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d27");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -83,10 +83,14 @@
     qStatsBody: document.getElementById("qStatsBody"),
     printSheetsContainer: document.getElementById("printSheetsContainer"),
     subModal: document.getElementById("subModal"),
+    subModalPanel: document.getElementById("subModalPanel"),
     subModalTitle: document.getElementById("subModalTitle"),
     subModalBody: document.getElementById("subModalBody"),
     btnPrintSingleSub: document.getElementById("btnPrintSingleSub"),
+    btnPrintSingleSubBottom: document.getElementById("btnPrintSingleSubBottom"),
     btnCloseModal: document.getElementById("btnCloseModal"),
+    btnCloseModalBottom: document.getElementById("btnCloseModalBottom"),
+    btnModalScrollTop: document.getElementById("btnModalScrollTop"),
   };
 
   function setBanner(msg, type) {
@@ -249,7 +253,7 @@
       `${parsedExam.stats.omml_count} công thức toán · ${parsedExam.stats.media_count} hình ảnh · ` +
       `Lời giải: <b>${solCount}/${c.total}</b> câu · Tổng điểm: <b>${sc.max_score}</b>` +
       (solCount > 0 ? ` <button type="button" id="btnTogglePreviewSol" class="lb-btn lb-btn-sm" style="margin-left:6px;">Xem trước lời giải</button>` : ``) +
-      `<div id="previewSolBox" class="hidden" style="margin-top:8px;max-height:280px;overflow-y:auto;"></div>`;
+      `<div id="previewSolBox" class="lb-preview-sol-box hidden"></div>`;
     const tBtn = document.getElementById("btnTogglePreviewSol");
     if (tBtn) {
       tBtn.addEventListener("click", () => {
@@ -263,7 +267,7 @@
           for (let i = 0; i < qs.length; i++) {
             const q = qs[i];
             if (!sols[q.id]) continue;
-            h += `<div class="lb-q-item" style="margin-bottom:6px;"><div class="lb-q-num">Phần ${q.part} — Câu ${q.number}</div><div>${sols[q.id]}</div></div>`;
+            h += `<div class="lb-q-item"><div class="lb-q-num">Phần ${q.part} — Câu ${q.number}</div><div class="lb-sol-preview-content">${sols[q.id]}</div></div>`;
           }
           box.innerHTML = h || `<div style="color:var(--lb-muted);font-size:13px;">Đề này không có lời giải tách riêng.</div>`;
           box.dataset.loaded = "1";
@@ -559,13 +563,13 @@
       if (isQWrong(q, det[q.id] || {})) wrongCount++;
     }
 
-    let html = `<div class="lb-card" style="background:#f8fafc;margin-bottom:10px;">` +
-      `<div class="lb-between" style="gap:8px;flex-wrap:wrap;">` +
+    let html = `<div class="lb-modal-summary">` +
+      `<div class="lb-between lb-modal-sum-row">` +
       `<div><strong>${escapeHtml(sub.student_name)}</strong>${sub.student_class ? " · Lớp " + escapeHtml(sub.student_class) : ""}${sub.student_sbd ? " · SBD " + escapeHtml(sub.student_sbd) : ""}` +
       ` · Tổng: <strong style="color:var(--lb-primary);">${sub.score_total}/${exam.scoring.max_score}đ</strong> (P.I: ${sub.score_p1} · P.II: ${sub.score_p2} · P.III: ${sub.score_p3})</div>` +
-      `<div class="lb-row" style="gap:8px;align-items:center;">` +
-      `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;color:#9a3412;padding:4px 10px;border-radius:8px;background:#fff7ed;border:1px solid #fed7aa;user-select:none;">` +
-      `<input type="checkbox" id="chkOnlyWrongModal" style="width:15px;height:15px;accent-color:#dc2626;cursor:pointer;" />` +
+      `<div class="lb-row lb-modal-sum-actions">` +
+      `<label class="lb-wrong-chip">` +
+      `<input type="checkbox" id="chkOnlyWrongModal" />` +
       `<span>Chỉ hiện câu sai (${wrongCount}/${qsList.length})</span>` +
       `</label>` +
       `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(shareUrl)}">Copy link gửi HS</button>` +
@@ -580,7 +584,7 @@
         ? `<span class="lb-badge lb-badge-ok">Đúng (+${d.score}đ)</span>`
         : `<span class="lb-badge lb-badge-err">Sai (+${d.score || 0}/${d.max_score || 0}đ)</span>`;
       html += `<article class="lb-q-item ${cls}" data-wrong="${wrongFlag ? "1" : "0"}">`;
-      html += `<div class="lb-between" style="margin-bottom:6px;"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span>${badge}</div>`;
+      html += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span>${badge}</div>`;
       html += `<div class="lb-q-stem">${q.stem_html}</div>`;
       if (q.part === 1) {
         html += `<div class="lb-opts-p1">`;
@@ -622,9 +626,12 @@
     const sub = activeResults.submissions.find((s) => s.id === subId);
     if (!sub) return;
     activeModalSub = sub;
+    els.btnPrintSingleSub.classList.remove("hidden");
+    if (els.btnPrintSingleSubBottom) els.btnPrintSingleSubBottom.classList.remove("hidden");
     els.subModalTitle.textContent = `Bài làm: ${sub.student_name} (${sub.score_total}/${activeResults.exam.scoring.max_score}đ)`;
     els.subModalBody.innerHTML = buildFullStudentReviewHtml(activeResults.exam, sub);
     els.subModal.classList.remove("hidden");
+    if (els.subModalPanel) els.subModalPanel.scrollTop = 0;
     API.renderMathIn(els.subModalBody);
     const chkModal = document.getElementById("chkOnlyWrongModal");
     if (chkModal) {
@@ -684,7 +691,28 @@
   els.btnPublishExam.addEventListener("click", publishExam);
   els.btnRefreshExams.addEventListener("click", loadExams);
   els.btnExportXlsx.addEventListener("click", downloadExcel);
-  els.btnCloseModal.addEventListener("click", () => els.subModal.classList.add("hidden"));
+  function closeSubModal() {
+    els.subModal.classList.add("hidden");
+  }
+  function printSingleSub() {
+    if (!activeResults || !activeModalSub) return;
+    els.printSheetsContainer.innerHTML = buildStudentSheetHtml(activeResults.exam, activeModalSub);
+    closeSubModal();
+    window.print();
+  }
+  els.btnCloseModal.addEventListener("click", closeSubModal);
+  if (els.btnCloseModalBottom) els.btnCloseModalBottom.addEventListener("click", closeSubModal);
+  if (els.btnModalScrollTop) {
+    els.btnModalScrollTop.addEventListener("click", () => {
+      if (els.subModalPanel) els.subModalPanel.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+  els.subModal.addEventListener("click", (ev) => {
+    if (ev.target === els.subModal) closeSubModal();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !els.subModal.classList.contains("hidden")) closeSubModal();
+  });
 
   els.btnPrintAll.addEventListener("click", () => {
     if (!activeResults || !activeResults.submissions.length) return;
@@ -692,12 +720,8 @@
     window.print();
   });
 
-  els.btnPrintSingleSub.addEventListener("click", () => {
-    if (!activeResults || !activeModalSub) return;
-    els.printSheetsContainer.innerHTML = buildStudentSheetHtml(activeResults.exam, activeModalSub);
-    els.subModal.classList.add("hidden");
-    window.print();
-  });
+  els.btnPrintSingleSub.addEventListener("click", printSingleSub);
+  if (els.btnPrintSingleSubBottom) els.btnPrintSingleSubBottom.addEventListener("click", printSingleSub);
 
   els.keyPreviewBox.addEventListener("change", (ev) => {
     if (!parsedExam) return;
@@ -792,8 +816,9 @@
         const ak = ex.answer_key || {};
         activeModalSub = null;
         els.btnPrintSingleSub.classList.add("hidden");
+        if (els.btnPrintSingleSubBottom) els.btnPrintSingleSubBottom.classList.add("hidden");
         els.subModalTitle.textContent = `Đề & Lời giải — ${ex.title || code} (${ex.code || code})`;
-        let html = `<div style="margin-bottom:10px;font-size:13px;color:var(--lb-muted);">Thời gian: <b>${ex.duration_min} phút</b> · Tổng: <b>${qs.length} câu</b> · Lời giải: <b>${Object.keys(sols).length}/${qs.length} câu</b></div>`;
+        let html = `<div class="lb-modal-meta">Thời gian: <b>${ex.duration_min} phút</b> · Tổng: <b>${qs.length} câu</b> · Lời giải: <b>${Object.keys(sols).length}/${qs.length} câu</b></div>`;
         for (let i = 0; i < qs.length; i++) {
           const q = qs[i];
           let keyTxt = "";
@@ -802,8 +827,8 @@
             const m = (ak.part2 && ak.part2[q.id]) || {};
             keyTxt = ["a", "b", "c", "d"].map((k) => `${k}:${m[k] === true ? "Đ" : m[k] === false ? "S" : "—"}`).join(", ");
           } else keyTxt = (ak.part3 && ak.part3[q.id]) || "—";
-          html += `<article class="lb-q-item" style="margin-bottom:8px;">`;
-          html += `<div class="lb-between" style="margin-bottom:4px;"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span><span class="lb-badge lb-badge-ok">Đáp án: ${escapeHtml(String(keyTxt))}</span></div>`;
+          html += `<article class="lb-q-item">`;
+          html += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span><span class="lb-badge lb-badge-ok">Đáp án: ${escapeHtml(String(keyTxt))}</span></div>`;
           html += `<div class="lb-q-stem">${q.stem_html}</div>`;
           if (sols[q.id]) {
             html += `<details open class="lb-sol-box"><summary class="lb-sol-summary">Lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
@@ -813,6 +838,7 @@
         els.subModalBody.innerHTML = html;
         if (API && API.renderMathIn) API.renderMathIn(els.subModalBody);
         els.subModal.classList.remove("hidden");
+        if (els.subModalPanel) els.subModalPanel.scrollTop = 0;
         setBanner("", "info");
       } catch (err) { setBanner(err.message || "Không tải được đề & lời giải.", "err"); }
       return;
@@ -888,10 +914,10 @@
 
       const pct = ((st.total_bytes / st.quota_bytes) * 100).toFixed(3);
       els.superStatsGrid.innerHTML =
-        `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">GIÁO VIÊN</div><div style="font-size:22px;font-weight:800;color:var(--lb-primary);">${st.teacher_count}</div></div>` +
-        `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">TỔNG SỐ ĐỀ</div><div style="font-size:22px;font-weight:800;">${st.exam_count}</div></div>` +
-        `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">TỔNG BÀI NỘP</div><div style="font-size:22px;font-weight:800;">${st.submission_count}</div></div>` +
-        `<div class="lb-card" style="margin:0;text-align:center;"><div style="font-size:12px;color:var(--lb-muted);">DUNG LƯỢNG D1</div><div style="font-size:18px;font-weight:800;color:var(--lb-accent);">${fmtKB(st.total_bytes)} / 5 GB (${pct}%)</div></div>`;
+        `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">GIÁO VIÊN</div><div style="font-size:22px;font-weight:800;color:var(--lb-primary);">${st.teacher_count}</div></div>` +
+        `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">TỔNG SỐ ĐỀ</div><div style="font-size:22px;font-weight:800;">${st.exam_count}</div></div>` +
+        `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">TỔNG BÀI NỘP</div><div style="font-size:22px;font-weight:800;">${st.submission_count}</div></div>` +
+        `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">DUNG LƯỢNG D1</div><div style="font-size:18px;font-weight:800;color:var(--lb-accent);">${fmtKB(st.total_bytes)} / 5 GB (${pct}%)</div></div>`;
 
       const list = tc.teachers || [];
       if (!list.length) {
