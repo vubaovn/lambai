@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d35");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d36");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -469,9 +469,7 @@
       }
     }
     if (els.keyBoxTitle) {
-      els.keyBoxTitle.textContent = st.missing === 0
-        ? `Bảng đáp án đã tự nhận diện (${st.filled}/${st.total} câu — sửa nhanh tại chỗ)`
-        : `Bảng đáp án (${st.filled}/${st.total} câu — còn ${st.missing} câu trống cần kiểm tra)`;
+      els.keyBoxTitle.textContent = `Bảng đáp án đã tự nhận diện (sửa nhanh tại chỗ)`;
     }
   }
 
