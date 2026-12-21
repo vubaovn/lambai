@@ -744,6 +744,109 @@ main#top .vb-card h3 {
 }
 .lb-subject-move:hover { color: var(--lb-primary); background: var(--vb-purple-soft, #ede9fe); }
 
+/* === HỘP CUỘN BẢNG ĐÁP ÁN GỌN NHIỀU CỘT (LUÔN MỞ SẴN, KHÔNG KÉO DÀI TRANG) === */
+.lb-publish-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.lb-key-box {
+  margin: 0 0 12px;
+  background: #ffffff;
+  border: 1.5px solid var(--lb-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.lb-key-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  background: #f5f3ff;
+  border-bottom: 1px solid var(--vb-border-inner, #e5dcd0);
+}
+.lb-key-head-left { gap: 6px; min-width: 0; }
+.lb-key-head-actions { gap: 5px; flex-shrink: 0; }
+.lb-key-box-title { font-size: 13px; color: var(--lb-primary-hover); }
+.lb-key-box-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 10px;
+}
+.lb-key-box-scroll.is-expanded { max-height: 65vh; max-height: 65dvh; }
+.lb-key-sec-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--lb-primary-hover);
+  margin: 8px 0 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px dashed var(--vb-border-inner, #e5dcd0);
+}
+.lb-key-sec-title:first-child { margin-top: 0; }
+.lb-key-grid-p1 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 6px;
+}
+.lb-key-grid-p2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 6px;
+}
+.lb-key-grid-p3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 6px;
+}
+.lb-key-cell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  background: #faf7f2;
+  border: 1px solid var(--vb-border-inner, #e5dcd0);
+  border-radius: 7px;
+  min-width: 0;
+}
+.lb-key-cell.is-missing {
+  background: var(--lb-err-bg);
+  border-color: #fca5a5;
+}
+.lb-key-q {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--lb-primary-hover);
+  min-width: 24px;
+  flex-shrink: 0;
+}
+.lb-key-sel,
+.lb-key-sel-sm,
+.lb-key-inp {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lb-text);
+  background: #ffffff;
+  border: 1px solid var(--lb-border);
+  border-radius: 6px;
+  min-width: 0;
+}
+.lb-key-sel { flex: 1; padding: 3px 5px; }
+.lb-key-sub-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.lb-key-sub { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; color: var(--lb-muted); }
+.lb-key-sel-sm { padding: 2px 3px; width: 44px; font-size: 12.5px; }
+.lb-key-inp { flex: 1; width: 100%; padding: 3px 6px; }
+.lb-key-sel:focus, .lb-key-sel-sm:focus, .lb-key-inp:focus {
+  outline: none;
+  border-color: var(--lb-primary);
+  box-shadow: 0 0 0 2px rgba(80, 0, 255, 0.14);
+}
+
 /* === TỐI ƯU TOÀN DIỆN LỀ & ĐỆM 3PX TRÊN DI ĐỘNG (<= 768PX) === */
 @media (max-width: 768px) {
   main#top.vb-container {
@@ -782,6 +885,22 @@ main#top .vb-card h3 {
   .lb-filter-bar { width: 100%; }
   .lb-filter-bar .lb-select-compact { flex: 1 1 120px; max-width: none; }
   .lb-modal-sm { height: auto !important; max-height: 100%; margin: auto; }
+  .lb-publish-bar { margin-top: 8px; gap: 5px; }
+  .lb-publish-bar #btnPublishExam { width: 100%; flex: 1 1 100%; }
+  .lb-key-box { margin-bottom: 8px; border-radius: 8px; }
+  .lb-key-box-head { padding: 6px 4px; gap: 5px; }
+  .lb-key-box-title { font-size: 12.5px; }
+  .lb-key-box-scroll { max-height: 230px; padding: 5px 3px; }
+  .lb-key-box-scroll.is-expanded { max-height: 60dvh; }
+  .lb-key-grid-p1 { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
+  .lb-key-grid-p2 { grid-template-columns: 1fr; gap: 4px; }
+  .lb-key-grid-p3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .lb-key-cell { padding: 4px; gap: 4px; min-height: 34px; }
+  .lb-key-sel { min-height: 28px; font-size: 13.5px; }
+  .lb-key-sub-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .lb-key-sub { justify-content: space-between; background: #ffffff; border: 1px solid var(--vb-border-inner, #e5dcd0); border-radius: 5px; padding: 2px 4px; }
+  .lb-key-sel-sm { width: 48px; min-height: 26px; font-size: 13px; }
+  .lb-key-inp { font-size: 16px; padding: 3px 5px; }
   .lb-scoring-card .lb-grid-2,
   .lb-scoring-card .lb-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   .lb-p2-count-wrap { max-width: 100%; }

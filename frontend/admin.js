@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d33");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d35");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -85,7 +85,12 @@
     sumP2Label: document.getElementById("sumP2Label"),
     sumP3Label: document.getElementById("sumP3Label"),
     sumTotalLabel: document.getElementById("sumTotalLabel"),
+    keyPreviewWrap: document.getElementById("keyPreviewWrap"),
     keyPreviewBox: document.getElementById("keyPreviewBox"),
+    keyBoxTitle: document.getElementById("keyBoxTitle"),
+    keyStatusBadge: document.getElementById("keyStatusBadge"),
+    btnToggleKeyBox: document.getElementById("btnToggleKeyBox"),
+    btnExpandKeyBox: document.getElementById("btnExpandKeyBox"),
     btnPublishExam: document.getElementById("btnPublishExam"),
     publishedLinkBox: document.getElementById("publishedLinkBox"),
     filterExamSearch: document.getElementById("filterExamSearch"),
@@ -428,29 +433,115 @@
     els.cfgP3.value = sc.p3_per_q;
     updateScorePreview();
 
-    let html = `<table class="lb-table"><thead><tr><th>Phần</th><th>Câu</th><th>Đáp án nhận diện</th></tr></thead><tbody>`;
-    const key = parsedExam.answer_key;
-    for (const q of parsedExam.questions) {
-      let ctrl = "";
+    renderKeyEditorBox();
+  }
+
+  function countParsedKeyStatus() {
+    if (!parsedExam) return { total: 0, filled: 0, missing: 0 };
+    const qs = parsedExam.questions || [];
+    const key = parsedExam.answer_key || { part1: {}, part2: {}, part3: {} };
+    let filled = 0;
+    for (let i = 0; i < qs.length; i++) {
+      const q = qs[i];
       if (q.part === 1) {
-        const val = key.part1[q.id] || "";
-        ctrl = `<select class="lb-select" style="max-width:90px;" data-edit-p1="${q.id}">` +
-          ["", "A", "B", "C", "D"].map((o) => `<option value="${o}"${o === val ? " selected" : ""}>${o || "—"}</option>`).join("") +
-          `</select>`;
+        if (String((key.part1 && key.part1[q.id]) || "").trim()) filled += 1;
       } else if (q.part === 2) {
-        const m = key.part2[q.id] || {};
-        ctrl = `<div class="lb-row">` + ["a", "b", "c", "d"].filter((k) => q.options[k] !== undefined).map((k) => {
-          const isT = Boolean(m[k]);
-          return `<label style="font-size:13px;font-weight:600;">${k}) <select class="lb-select" style="width:62px;display:inline-block;" data-edit-p2="${q.id}" data-sub="${k}"><option value="true"${isT ? " selected" : ""}>Đ</option><option value="false"${!isT ? " selected" : ""}>S</option></select></label>`;
-        }).join("") + `</div>`;
+        const m = (key.part2 && key.part2[q.id]) || {};
+        const subs = ["a", "b", "c", "d"].filter((k) => q.options && q.options[k] !== undefined);
+        if (subs.length > 0 && subs.every((k) => typeof m[k] === "boolean")) filled += 1;
       } else {
-        const val = escapeHtml(key.part3[q.id] || "");
-        ctrl = `<input class="lb-input" style="max-width:160px;" data-edit-p3="${q.id}" value="${val}">`;
+        if (String((key.part3 && key.part3[q.id]) || "").trim()) filled += 1;
       }
-      html += `<tr><td>Phần ${q.part}</td><td>Câu ${q.number}</td><td>${ctrl}</td></tr>`;
     }
-    html += `</tbody></table>`;
-    els.keyPreviewBox.innerHTML = html;
+    return { total: qs.length, filled, missing: Math.max(0, qs.length - filled) };
+  }
+
+  function updateKeyStatusUI() {
+    const st = countParsedKeyStatus();
+    if (els.keyStatusBadge) {
+      els.keyStatusBadge.classList.remove("hidden");
+      if (st.missing === 0) {
+        els.keyStatusBadge.className = "lb-badge lb-badge-ok";
+        els.keyStatusBadge.textContent = `Đủ ${st.filled}/${st.total} đáp án`;
+      } else {
+        els.keyStatusBadge.className = "lb-badge lb-badge-err";
+        els.keyStatusBadge.textContent = `Thiếu ${st.missing}/${st.total} đáp án`;
+      }
+    }
+    if (els.keyBoxTitle) {
+      els.keyBoxTitle.textContent = st.missing === 0
+        ? `Bảng đáp án đã tự nhận diện (${st.filled}/${st.total} câu — sửa nhanh tại chỗ)`
+        : `Bảng đáp án (${st.filled}/${st.total} câu — còn ${st.missing} câu trống cần kiểm tra)`;
+    }
+  }
+
+  function setKeyBoxOpen(isOpen) {
+    if (!els.keyPreviewBox) return;
+    els.keyPreviewBox.classList.toggle("hidden", !isOpen);
+    if (els.btnExpandKeyBox) els.btnExpandKeyBox.classList.toggle("hidden", !isOpen);
+    if (els.btnToggleKeyBox) {
+      els.btnToggleKeyBox.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      els.btnToggleKeyBox.textContent = isOpen ? "Thu gọn" : "Mở xem đáp án";
+    }
+  }
+
+  function renderKeyEditorBox() {
+    if (!parsedExam || !els.keyPreviewBox) return;
+    const qs = parsedExam.questions || [];
+    const key = parsedExam.answer_key || { part1: {}, part2: {}, part3: {} };
+    const p1 = qs.filter((q) => q.part === 1);
+    const p2 = qs.filter((q) => q.part === 2);
+    const p3 = qs.filter((q) => q.part === 3);
+
+    let html = "";
+    if (p1.length) {
+      html += `<div class="lb-key-sec-title">Phần I — Trắc nghiệm nhiều lựa chọn (${p1.length} câu)</div>`;
+      html += `<div class="lb-key-grid-p1">` + p1.map((q) => {
+        const val = String((key.part1 && key.part1[q.id]) || "").trim();
+        const miss = !val ? " is-missing" : "";
+        return `<div class="lb-key-cell${miss}" data-key-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span>` +
+          `<select class="lb-key-sel" data-edit-p1="${q.id}" aria-label="Đáp án Phần 1 Câu ${q.number}">` +
+          ["", "A", "B", "C", "D"].map((o) => `<option value="${o}"${o === val ? " selected" : ""}>${o || "—"}</option>`).join("") +
+          `</select></div>`;
+      }).join("") + `</div>`;
+    }
+
+    if (p2.length) {
+      html += `<div class="lb-key-sec-title">Phần II — Trắc nghiệm Đúng / Sai (${p2.length} câu)</div>`;
+      html += `<div class="lb-key-grid-p2">` + p2.map((q) => {
+        const m = (key.part2 && key.part2[q.id]) || {};
+        const subs = ["a", "b", "c", "d"].filter((k) => q.options && q.options[k] !== undefined);
+        const miss = !(subs.length > 0 && subs.every((k) => typeof m[k] === "boolean")) ? " is-missing" : "";
+        const itemsHtml = subs.map((k) => {
+          const isT = Boolean(m[k]);
+          return `<label class="lb-key-sub"><span>${k})</span><select class="lb-key-sel-sm" data-edit-p2="${q.id}" data-sub="${k}"><option value="true"${isT ? " selected" : ""}>Đ</option><option value="false"${!isT ? " selected" : ""}>S</option></select></label>`;
+        }).join("");
+        return `<div class="lb-key-cell lb-key-cell-p2${miss}" data-key-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span>` +
+          `<div class="lb-key-sub-row">${itemsHtml}</div></div>`;
+      }).join("") + `</div>`;
+    }
+
+    if (p3.length) {
+      html += `<div class="lb-key-sec-title">Phần III — Trả lời ngắn (${p3.length} câu)</div>`;
+      html += `<div class="lb-key-grid-p3">` + p3.map((q) => {
+        const raw = String((key.part3 && key.part3[q.id]) || "").trim();
+        const miss = !raw ? " is-missing" : "";
+        return `<div class="lb-key-cell lb-key-cell-p3${miss}" data-key-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span>` +
+          `<input class="lb-key-inp" type="text" data-edit-p3="${q.id}" value="${escapeHtml(raw)}" placeholder="Đáp số">` +
+          `</div>`;
+      }).join("") + `</div>`;
+    }
+
+    els.keyPreviewBox.innerHTML = html || `<div style="font-size:13px;color:var(--lb-muted);">Không có câu hỏi nào để hiển thị đáp án.</div>`;
+    els.keyPreviewBox.classList.remove("is-expanded");
+    if (els.btnExpandKeyBox) els.btnExpandKeyBox.textContent = "Mở rộng hộp";
+
+    updateKeyStatusUI();
+    // Luôn mở sẵn trong hộp cuộn gọn để GV kiểm tra/sửa ngay mà không kéo dài trang
+    setKeyBoxOpen(true);
   }
 
   async function publishExam() {
@@ -1012,19 +1103,52 @@
 
   els.btnPrintSingleSub.addEventListener("click", printSingleSub);
 
-  els.keyPreviewBox.addEventListener("change", (ev) => {
+  function handleKeyEditEvent(ev) {
     if (!parsedExam) return;
     const p1 = ev.target.closest("[data-edit-p1]");
-    if (p1) { parsedExam.answer_key.part1[p1.dataset.editP1] = p1.value; return; }
+    if (p1) {
+      parsedExam.answer_key.part1[p1.dataset.editP1] = p1.value;
+      const cell = p1.closest("[data-key-cell]");
+      if (cell) cell.classList.toggle("is-missing", !p1.value.trim());
+      updateKeyStatusUI();
+      return;
+    }
     const p2 = ev.target.closest("[data-edit-p2]");
     if (p2) {
       if (!parsedExam.answer_key.part2[p2.dataset.editP2]) parsedExam.answer_key.part2[p2.dataset.editP2] = {};
       parsedExam.answer_key.part2[p2.dataset.editP2][p2.dataset.sub] = (p2.value === "true");
+      const cell = p2.closest("[data-key-cell]");
+      if (cell) cell.classList.remove("is-missing");
+      updateKeyStatusUI();
       return;
     }
     const p3 = ev.target.closest("[data-edit-p3]");
-    if (p3) { parsedExam.answer_key.part3[p3.dataset.editP3] = p3.value.trim(); }
+    if (p3) {
+      const val = p3.value.trim();
+      parsedExam.answer_key.part3[p3.dataset.editP3] = val;
+      const cell = p3.closest("[data-key-cell]");
+      if (cell) cell.classList.toggle("is-missing", !val);
+      updateKeyStatusUI();
+    }
+  }
+  els.keyPreviewBox.addEventListener("change", handleKeyEditEvent);
+  els.keyPreviewBox.addEventListener("input", (ev) => {
+    if (ev.target.closest("[data-edit-p3]")) handleKeyEditEvent(ev);
   });
+
+  if (els.btnToggleKeyBox) {
+    els.btnToggleKeyBox.addEventListener("click", () => {
+      const isCurrentlyHidden = els.keyPreviewBox && els.keyPreviewBox.classList.contains("hidden");
+      setKeyBoxOpen(Boolean(isCurrentlyHidden));
+    });
+  }
+  if (els.btnExpandKeyBox) {
+    els.btnExpandKeyBox.addEventListener("click", () => {
+      if (!els.keyPreviewBox) return;
+      const exp = els.keyPreviewBox.classList.toggle("is-expanded");
+      els.btnExpandKeyBox.textContent = exp ? "Thu nhỏ hộp" : "Mở rộng hộp";
+    });
+  }
 
   document.addEventListener("click", async (ev) => {
     const copyBtn = ev.target.closest("[data-copy]");
