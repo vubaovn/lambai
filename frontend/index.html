@@ -18,7 +18,7 @@
     /* VBLayoutEngine CSS loaded from cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d4 */
   </style>
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d4" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d29" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d32" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm TN VB -->
@@ -213,6 +213,16 @@
 
     <!-- Màn hình 3: Làm bài thi -->
     <section id="viewExam" class="hidden">
+      <div id="mobileExamBar" class="lb-mobile-exam-bar no-print">
+        <div class="lb-mbar-info">
+          <span class="lb-mbar-timer"><i class="fas fa-clock"></i> <strong id="mobileTimerDisplay">00:00</strong></span>
+          <span class="lb-mbar-prog">Đã làm: <strong id="mobileProgressCount">0/0</strong></span>
+        </div>
+        <div class="lb-mbar-actions">
+          <button id="btnMobileJumpSheet" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-th"></i> Bảng câu</button>
+          <button id="btnMobileSubmitExam" class="lb-btn lb-btn-green lb-btn-sm" type="button"><i class="fas fa-paper-plane"></i> Nộp bài</button>
+        </div>
+      </div>
       <div class="lb-exam-layout">
         <div class="vb-card step-card step-card-1">
           <div class="card-header">
@@ -225,7 +235,7 @@
           <div id="questionsContainer"></div>
         </div>
 
-        <aside class="vb-card step-card step-card-3 lb-sheet-sticky">
+        <aside id="examSheetAside" class="vb-card step-card step-card-3 lb-sheet-sticky">
           <div class="lb-between">
             <span class="lb-sheet-title"><i class="fas fa-clock"></i> Thời gian còn lại</span>
             <span id="timerDisplay" class="lb-timer">00:00</span>
@@ -297,14 +307,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d29"></script>
-  <script src="app.js?v=v10b1d29"></script>
+  <script src="api.js?v=v10b1d32"></script>
+  <script src="app.js?v=v10b1d32"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI VB",
-      ADMIN_VBD: "v1.0-b1-d29",
+      ADMIN_VBD: "v1.0-b1-d32",
       HOLD_MS: 5000
     };
   </script>

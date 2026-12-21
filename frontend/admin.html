@@ -18,7 +18,7 @@
     /* VBLayoutEngine CSS loaded from cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d4 */
   </style>
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d4" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d29" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d32" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm TN VB -->
@@ -189,7 +189,7 @@
           <h3>Bước 1: Chọn tệp đề thi Word (.docx)</h3>
           <p style="margin-top:0;font-size:13px;color:var(--lb-muted);">Hệ thống tự động tách Phần I (Trắc nghiệm), Phần II (Đúng/Sai), Phần III (Trả lời ngắn), tự nhận đáp án và tự ẩn lời giải khi học sinh làm bài.</p>
           <div class="lb-row">
-            <input id="inputDocx" type="file" accept=".docx">
+            <input id="inputDocx" class="lb-file-input" type="file" accept=".docx">
             <button id="btnParseDocx" class="lb-btn lb-btn-brand" type="button">Tải lên &amp; Phân tích đề</button>
           </div>
         </div>
@@ -198,11 +198,19 @@
           <h3>Bước 2: Kiểm tra thông số, đáp án &amp; Tạo link học sinh</h3>
           <div id="parsedSummary" class="lb-banner lb-banner-ok"></div>
 
-          <div class="lb-grid-4" style="margin-bottom:12px;">
+          <div class="lb-grid-title-subj" style="margin-bottom:10px;">
             <div>
               <label class="lb-label" for="cfgTitle">Tên đề thi</label>
               <input id="cfgTitle" class="lb-input" type="text">
             </div>
+            <div>
+              <label class="lb-label" for="cfgSubject">Môn học</label>
+              <select id="cfgSubject" class="lb-select">
+                <option value="">— Chọn môn học —</option>
+              </select>
+            </div>
+          </div>
+          <div class="lb-grid-3" style="margin-bottom:12px;">
             <div>
               <label class="lb-label" for="cfgCode">Mã đề (để trống tự tạo)</label>
               <input id="cfgCode" class="lb-input" type="text" placeholder="toan11-hsg">
@@ -241,7 +249,7 @@
               <strong>• Phần 2 (đúng/sai)</strong>
               <span id="sumP2Label" style="font-size:13px;color:var(--lb-muted);font-weight:600;">0 x 1 = 0 điểm</span>
             </div>
-            <div style="margin-bottom:8px;max-width:260px;">
+            <div class="lb-p2-count-wrap">
               <label class="lb-label" for="cfgN2">Số câu (tự nhận từ đề)</label>
               <input id="cfgN2" class="lb-input" type="number" min="0" readonly style="background:#eef2f6;">
             </div>
@@ -300,7 +308,12 @@
         <div class="vb-card no-print">
           <div class="lb-between" style="margin-bottom:10px;">
             <h3 style="margin:0;">Danh sách đề đã tạo</h3>
-            <button id="btnRefreshExams" class="lb-btn lb-btn-sm" type="button">Làm mới</button>
+            <div class="lb-row">
+              <select id="filterExamSubject" class="lb-select lb-select-compact" title="Lọc đề theo môn học">
+                <option value="">Tất cả môn</option>
+              </select>
+              <button id="btnRefreshExams" class="lb-btn lb-btn-sm" type="button">Làm mới</button>
+            </div>
           </div>
           <div class="lb-table-wrap">
             <table class="lb-table">
@@ -386,6 +399,19 @@
         </div>
 
         <div class="vb-card">
+          <div class="lb-between" style="margin-bottom:8px;">
+            <h3 style="margin:0;">Quản lý Môn học</h3>
+            <span id="subjectCountBadge" class="lb-badge lb-badge-ok">0 môn</span>
+          </div>
+          <div class="lb-subject-add-row">
+            <input id="sNewName" class="lb-input lb-subject-input" type="text" placeholder="Nhập tên môn mới (VD: Toán, Vật lí, Hóa học...)" maxlength="80">
+            <button id="btnCreateSubject" class="lb-btn lb-btn-primary lb-btn-sm" type="button">+ Thêm môn</button>
+          </div>
+          <div id="subjectChipList" class="lb-subject-chips"></div>
+          <datalist id="subjectDatalist"></datalist>
+        </div>
+
+        <div class="vb-card">
           <h3>Quản lý tài khoản Giáo viên</h3>
           <div class="lb-grid-4" style="margin-bottom:10px;">
             <div>
@@ -398,7 +424,7 @@
             </div>
             <div>
               <label class="lb-label" for="tNewSubj">Bộ môn / Tổ</label>
-              <input id="tNewSubj" class="lb-input" type="text" placeholder="Toán 11">
+              <input id="tNewSubj" class="lb-input" type="text" list="subjectDatalist" placeholder="Chọn hoặc nhập môn (VD: Toán)">
             </div>
             <div>
               <label class="lb-label" for="tNewPass">Mật khẩu *</label>
@@ -428,7 +454,7 @@
           <p style="margin-top:0;font-size:13px;color:var(--lb-muted);">Nên bấm <strong>Sao lưu toàn hệ thống (.json)</strong> trước khi thực hiện xóa hàng loạt.</p>
           <div class="lb-row" style="margin-bottom:12px;">
             <label class="lb-label" style="margin:0;" for="cleanDays">Mốc thời gian dọn:</label>
-            <select id="cleanDays" class="lb-select" style="max-width:200px;">
+            <select id="cleanDays" class="lb-select lb-clean-select">
               <option value="30">Cũ hơn 30 ngày</option>
               <option value="90" selected>Cũ hơn 90 ngày (1 học kỳ)</option>
               <option value="180">Cũ hơn 180 ngày</option>
@@ -477,10 +503,7 @@
         <div id="subModalBody" class="lb-modal-body"></div>
         <div class="lb-modal-footer no-print">
           <button id="btnModalScrollTop" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-arrow-up"></i> Lên đầu trang</button>
-          <div class="lb-row lb-modal-actions">
-            <button id="btnPrintSingleSubBottom" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Xuất phiếu PDF cho HS này</button>
-            <button id="btnCloseModalBottom" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
-          </div>
+          <button id="btnCloseModalBottom" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
         </div>
       </div>
     </div>
@@ -519,14 +542,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d29"></script>
-  <script src="admin.js?v=v10b1d29"></script>
+  <script src="api.js?v=v10b1d32"></script>
+  <script src="admin.js?v=v10b1d32"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI VB",
-      ADMIN_VBD: "v1.0-b1-d29",
+      ADMIN_VBD: "v1.0-b1-d32",
       HOLD_MS: 5000
     };
   </script>

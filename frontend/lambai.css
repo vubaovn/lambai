@@ -452,7 +452,9 @@ main#top .vb-card h3 {
   .stepper-bar { flex-direction: column; align-items: stretch; }
   .step-arrow { display: none; }
   .lb-exam-layout { grid-template-columns: 1fr; }
-  .lb-sheet-sticky { position: static; max-height: none; }
+  .lb-sheet-sticky { position: static; max-height: none; scroll-margin-top: 112px; }
+  .lb-mobile-exam-bar { display: flex; position: sticky; top: 62px; z-index: 60; }
+  .lb-q-item { scroll-margin-top: 112px; }
 }
 /* === BẢNG TỔNG KẾT ĐIỂM, BỘ LỌC CÂU SAI & THẺ THỐNG KÊ === */
 .lb-score-wrap {
@@ -559,6 +561,112 @@ main#top .vb-card h3 {
 }
 .katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin: 0.45em 0; }
 
+/* === MÔN HỌC GỌN GÀNG (CHIPS QUẢN TRỊ, NHÃN MÔN, BỘ LỌC & CHỌN NHANH) === */
+.lb-grid-title-subj { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
+.lb-select-compact { width: auto; min-width: 140px; max-width: 210px; padding: 5px 9px; font-size: 12.5px; font-weight: 600; }
+.lb-subject-add-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.lb-subject-input { flex: 1 1 220px; max-width: 380px; }
+.lb-subject-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lb-subject-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--lb-border);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lb-text);
+}
+.lb-subject-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--vb-purple-soft, #ede9fe);
+  color: var(--lb-primary-hover);
+  font-size: 11px;
+  font-weight: 800;
+}
+.lb-subject-edit,
+.lb-subject-del {
+  border: none;
+  background: transparent;
+  color: var(--lb-muted);
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.lb-subject-edit { font-size: 11px; }
+.lb-subject-edit:hover { color: var(--lb-primary); background: var(--vb-purple-soft, #ede9fe); }
+.lb-subject-del { font-size: 16px; line-height: 1; }
+.lb-subject-del:hover { color: var(--lb-err); background: var(--lb-err-bg); }
+
+/* === THANH ĐỒNG HỒ GHIM TRÊN DI ĐỘNG & TIỆN ÍCH RESPONSIVE === */
+.lb-mobile-exam-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: #ffffff;
+  border: 1.5px solid var(--lb-border);
+  border-left: 4px solid var(--lb-primary);
+  border-radius: 10px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  box-shadow: 0 4px 14px rgba(28, 25, 23, 0.12);
+}
+.lb-mbar-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--lb-text); }
+.lb-mbar-timer { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.lb-mbar-timer strong { font-size: 16px; font-weight: 800; color: var(--lb-primary-hover); }
+.lb-mbar-timer strong.low { color: #dc2626; }
+.lb-mbar-prog { color: var(--lb-muted); font-size: 12.5px; }
+.lb-mbar-prog strong { color: var(--lb-text); }
+.lb-mbar-actions { display: flex; align-items: center; gap: 5px; }
+.lb-file-input { width: 100%; max-width: 100%; font-size: 13.5px; }
+.lb-p2-count-wrap { margin-bottom: 8px; max-width: 260px; }
+.lb-clean-select { max-width: 220px; }
+.lb-dur-group { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.lb-dur-input { width: 62px; padding: 3px 6px; font-size: 12px; }
+.lb-mode-select { min-width: 155px; }
+#publishedLinkBox { overflow-wrap: anywhere; word-break: break-word; }
+.lb-subj-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--vb-purple-soft, #ede9fe);
+  color: var(--lb-primary-hover);
+  border: 1px solid #d8b4fe;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.lb-exam-subj-row { margin-top: 4px; }
+.lb-subj-inline {
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--lb-primary-hover);
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  border-radius: 6px;
+  max-width: 170px;
+  cursor: pointer;
+}
+.lb-subj-inline:focus { outline: none; border-color: var(--lb-primary); }
+
 /* === TỐI ƯU TOÀN DIỆN LỀ & ĐỆM 3PX TRÊN DI ĐỘNG (<= 768PX) === */
 @media (max-width: 768px) {
   main#top.vb-container {
@@ -588,13 +696,22 @@ main#top .vb-card h3 {
   .lb-code-input { min-width: 0; width: 100%; }
   #viewLogin { margin: 6px auto !important; }
 
-  /* Lưới & khoảng cách nút/ô nhập */
-  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4 { grid-template-columns: 1fr; gap: 5px; }
+  /* Lưới & khoảng cách nút/ô nhập (chống tự zoom iOS Safari bằng 16px cho input chính, nút dài tự xuống dòng) */
+  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4, .lb-grid-title-subj { grid-template-columns: 1fr; gap: 5px; }
+  .lb-scoring-card .lb-grid-2,
+  .lb-scoring-card .lb-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .lb-p2-count-wrap { max-width: 100%; }
+  .lb-subject-input { max-width: 100%; }
+  .lb-clean-select { max-width: 100%; flex: 1 1 160px; }
   #superStatsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px !important; }
   .lb-stat-box { padding: 7px 3px; border-radius: 8px; }
   .lb-row, .lb-between { gap: 5px; }
-  .lb-input, .lb-select { padding: 6px 7px; font-size: 14px; }
-  .lb-btn { padding: 6px 9px; font-size: 13px; }
+  .lb-input, .lb-select { padding: 6px 7px; font-size: 16px; }
+  .lb-select-compact { min-width: 120px; max-width: 170px; padding: 4px 7px; font-size: 12.5px; }
+  .lb-dur-group { flex-wrap: wrap; gap: 3px; }
+  .lb-dur-input { width: 54px; padding: 3px 5px; font-size: 12.5px; }
+  .lb-mode-select { min-width: 130px; padding: 4px 6px; font-size: 12.5px; }
+  .lb-btn { padding: 6px 9px; font-size: 13px; white-space: normal; text-align: center; line-height: 1.25; }
   .lb-btn-sm { padding: 4px 7px; font-size: 12px; }
   .lb-btn-lg { padding: 8px 11px; font-size: 14px; }
 
@@ -602,8 +719,11 @@ main#top .vb-card h3 {
   .lb-banner { padding: 6px 4px; border-radius: 7px; font-size: 13px; }
   .lb-banner .lb-q-item { padding: 5px 3px; margin-bottom: 5px; }
   .lb-exam-layout { gap: 5px; }
+  .lb-mobile-exam-bar { padding: 5px 6px; margin-bottom: 5px; border-radius: 8px; gap: 5px; }
+  .lb-mbar-info { gap: 7px; font-size: 12.5px; }
+  .lb-mbar-timer strong { font-size: 15px; }
   .lb-progress-row { padding: 4px 5px; margin: 5px 0 6px; }
-  .lb-bubble-grid { gap: 4px; }
+  .lb-bubble-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; }
   .lb-part-header { padding: 5px 4px; margin: 7px 0 5px; font-size: 13.5px; border-radius: 6px; border-left-width: 3px; }
   .lb-q-item { padding: 5px 3px; border-radius: 6px; margin-bottom: 5px; }
   .lb-q-item.is-ok, .lb-q-item.is-err { border-left-width: 3px; }
@@ -611,9 +731,11 @@ main#top .vb-card h3 {
   .lb-q-stem { margin-bottom: 5px; }
   .lb-opt-btn { padding: 5px 4px; gap: 4px; border-radius: 6px; font-size: 13.5px; }
   .lb-opt-tag { min-width: 17px; }
-  .lb-tf-row { padding: 4px 2px; gap: 5px; }
+  .lb-tf-row { padding: 5px 2px; gap: 5px; flex-wrap: wrap; }
+  .lb-tf-row > div:first-child { flex: 1 1 200px; }
+  .lb-tf-btns, .lb-tf-row > div:last-child { margin-left: auto; }
   .lb-tf-btns { gap: 4px; }
-  .lb-tf-btn { padding: 5px 9px; font-size: 12.5px; }
+  .lb-tf-btn { padding: 5px 10px; font-size: 12.5px; }
   .lb-p3-input { max-width: 100%; }
 
   /* Kết quả & Bộ lọc câu sai (PHẦN I, II, III luôn xếp ngang khi đủ chỗ) */
@@ -649,6 +771,16 @@ main#top .vb-card h3 {
   .lb-modal-summary { padding: 5px 3px; border-radius: 7px; margin-bottom: 5px; }
   .lb-modal-meta { margin-bottom: 5px; font-size: 12.5px; }
   .lb-modal-footer { padding: 6px 1px; gap: 5px; }
+}
+@media (max-width: 680px) {
+  .lb-mobile-exam-bar { top: 54px; }
+  .lb-q-item, .lb-sheet-sticky { scroll-margin-top: 104px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .lb-modal-head { padding: 4px 2px; gap: 4px; }
+  .lb-modal-title { font-size: 13.5px; }
+  .lb-modal-footer { padding: 4px 2px; gap: 4px; }
+  .lb-mobile-exam-bar { padding: 4px 5px; }
 }
 
 

@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d29");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d32");
   API.initEcoNav();
 
   const els = {
@@ -23,7 +23,12 @@
     examStudentLabel: document.getElementById("examStudentLabel"),
     questionsContainer: document.getElementById("questionsContainer"),
     timerDisplay: document.getElementById("timerDisplay"),
+    mobileTimerDisplay: document.getElementById("mobileTimerDisplay"),
     progressCount: document.getElementById("progressCount"),
+    mobileProgressCount: document.getElementById("mobileProgressCount"),
+    examSheetAside: document.getElementById("examSheetAside"),
+    btnMobileJumpSheet: document.getElementById("btnMobileJumpSheet"),
+    btnMobileSubmitExam: document.getElementById("btnMobileSubmitExam"),
     bubbleGrid: document.getElementById("bubbleGrid"),
     btnSubmitExam: document.getElementById("btnSubmitExam"),
     btnCopyLookup: document.getElementById("btnCopyLookup"),
@@ -109,7 +114,9 @@
       const b = els.bubbleGrid.querySelector(`[data-jump="${q.id}"]`);
       if (b) b.classList.toggle("done", ok);
     }
-    els.progressCount.textContent = `${done}/${qs.length}`;
+    const progTxt = `${done}/${qs.length}`;
+    els.progressCount.textContent = progTxt;
+    if (els.mobileProgressCount) els.mobileProgressCount.textContent = progTxt;
   }
 
   function renderExamBody() {
@@ -189,8 +196,14 @@
     const tick = () => {
       const m = Math.floor(remainingSec / 60);
       const s = remainingSec % 60;
-      els.timerDisplay.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-      els.timerDisplay.classList.toggle("low", remainingSec <= 300);
+      const tStr = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      const isLow = remainingSec <= 300;
+      els.timerDisplay.textContent = tStr;
+      els.timerDisplay.classList.toggle("low", isLow);
+      if (els.mobileTimerDisplay) {
+        els.mobileTimerDisplay.textContent = tStr;
+        els.mobileTimerDisplay.classList.toggle("low", isLow);
+      }
       if (remainingSec <= 0) {
         clearInterval(timerId);
         submitExam(true);
@@ -251,6 +264,7 @@
     let sumHtml = `<div class="lb-score-wrap">`;
     sumHtml += `<h3 style="margin-top:0;">${escapeHtml(res.exam_title)}</h3>`;
     sumHtml += `<div class="lb-row lb-score-meta">` +
+      (res.exam_subject ? `<span class="lb-subj-tag">${escapeHtml(res.exam_subject)}</span>` : "") +
       `<span><strong>Học sinh:</strong> ${escapeHtml(res.student_name)}</span>` +
       (res.student_class ? `<span><strong>Lớp:</strong> ${escapeHtml(res.student_class)}</span>` : "") +
       (res.student_sbd ? `<span><strong>SBD:</strong> ${escapeHtml(res.student_sbd)}</span>` : "") +
@@ -474,7 +488,7 @@
       els.stuName.focus();
       return;
     }
-    els.examTitleHeader.textContent = currentExam.title;
+    els.examTitleHeader.textContent = currentExam.subject ? `[${currentExam.subject}] ${currentExam.title}` : currentExam.title;
     els.examStudentLabel.textContent = `${els.stuName.value.trim()}${els.stuClass.value.trim() ? " · Lớp " + els.stuClass.value.trim() : ""}`;
     showOnly(els.viewExam);
     renderExamBody();
@@ -483,6 +497,12 @@
   });
 
   els.btnSubmitExam.addEventListener("click", () => submitExam(false));
+  if (els.btnMobileSubmitExam) els.btnMobileSubmitExam.addEventListener("click", () => submitExam(false));
+  if (els.btnMobileJumpSheet) {
+    els.btnMobileJumpSheet.addEventListener("click", () => {
+      if (els.examSheetAside) els.examSheetAside.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
   function exitResultView() {
     const params = new URLSearchParams(location.search);
     if (params.get("gv") === "1") {
@@ -554,7 +574,8 @@
       setBanner("", "info");
       els.introTitle.textContent = currentExam.title;
       const qs = currentExam.questions || [];
-      els.introMeta.innerHTML = `<span>Mã đề: <strong>${escapeHtml(currentExam.code)}</strong></span>` +
+      els.introMeta.innerHTML = (currentExam.subject ? `<span class="lb-subj-tag">${escapeHtml(currentExam.subject)}</span>` : "") +
+        `<span>Mã đề: <strong>${escapeHtml(currentExam.code)}</strong></span>` +
         `<span>· Thời gian: <strong>${currentExam.duration_min} phút</strong></span>` +
         `<span>· Số câu: <strong>${qs.length} câu</strong></span>` +
         `<span>· Thang điểm: <strong>${currentExam.scoring.max_score}</strong></span>`;

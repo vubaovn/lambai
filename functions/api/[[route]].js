@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d27)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d32)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d27";
+const APP_VERSION = "v1.0-b1-d32";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
@@ -99,6 +99,24 @@ async function verifyAuth(request, env) {
   return { role, username };
 }
 
+function slugifySubject(name) {
+  const s = String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return s || `mon-${randomHex(3)}`;
+}
+
+const DEFAULT_SUBJECTS = [
+  "Toán", "Vật lí", "Hóa học", "Sinh học", "Ngữ văn",
+  "Tiếng Anh", "Lịch sử", "Địa lí", "Tin học", "GDKT&PL", "Công nghệ",
+];
+
 async function ensureSchema(db) {
   if (_schemaReady) return;
   await db.prepare(
@@ -111,11 +129,44 @@ async function ensureSchema(db) {
       created_at TEXT NOT NULL
     )`
   ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS subjects (
+      slug TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS app_meta (
+      k TEXT PRIMARY KEY,
+      v TEXT NOT NULL
+    )`
+  ).run();
   try {
     await db.prepare("ALTER TABLE exams ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'admin'").run();
   } catch (_) {
     // Column already exists
   }
+  try {
+    await db.prepare("ALTER TABLE exams ADD COLUMN subject TEXT NOT NULL DEFAULT ''").run();
+  } catch (_) {
+    // Column already exists
+  }
+  // Seed default Vietnamese THPT subjects ONCE on first upgrade (never resurrects deleted subjects)
+  try {
+    const seeded = await db.prepare("SELECT v FROM app_meta WHERE k = 'subjects_seeded_v1'").first();
+    if (!seeded) {
+      const cntRow = await db.prepare("SELECT COUNT(*) AS c FROM subjects").first();
+      if ((cntRow?.c || 0) === 0) {
+        const now = nowIso();
+        for (const sName of DEFAULT_SUBJECTS) {
+          await db.prepare("INSERT OR IGNORE INTO subjects (slug, name, created_at) VALUES (?, ?, ?)")
+            .bind(slugifySubject(sName), sName, now).run();
+        }
+      }
+      await db.prepare("INSERT OR REPLACE INTO app_meta (k, v) VALUES ('subjects_seeded_v1', '1')").run();
+    }
+  } catch (_) {}
   _schemaReady = true;
 }
 
@@ -214,6 +265,7 @@ function hydrateExam(row) {
   return {
     code: row.code,
     title: row.title,
+    subject: row.subject || "",
     owner_id: row.owner_id || "admin",
     duration_min: row.duration_min,
     result_mode: row.result_mode,
@@ -252,6 +304,7 @@ function formatStudentResult(ex, sub) {
     submission_id: sub.id,
     exam_code: ex.code,
     exam_title: ex.title,
+    exam_subject: ex.subject || "",
     student_name: sub.student_name,
     student_class: sub.student_class,
     student_sbd: sub.student_sbd,
@@ -329,6 +382,7 @@ export async function onRequest(context) {
         role: "teacher",
         username: t.username,
         full_name: t.full_name,
+        subject: t.subject || "",
         storage: "cloudflare_d1",
         version: APP_VERSION,
       });
@@ -355,7 +409,7 @@ export async function onRequest(context) {
     if (!ex) return errResp("Không tìm thấy đề thi. Vui lòng kiểm tra lại đường link.", 404);
     if (!ex.is_active) return errResp("Đề thi này hiện đang tạm đóng.", 403);
     return jsonResp({
-      code: ex.code, title: ex.title, duration_min: ex.duration_min,
+      code: ex.code, title: ex.title, subject: ex.subject || "", duration_min: ex.duration_min,
       result_mode: ex.result_mode, scoring: ex.scoring,
       parts_meta: (ex.exam_data && ex.exam_data.parts_meta) || {},
       questions: (ex.exam_data && ex.exam_data.questions) || [],
@@ -433,7 +487,7 @@ export async function onRequest(context) {
           "SELECT COUNT(*) AS c FROM submissions WHERE exam_code NOT IN (SELECT code FROM exams)"
         ).first();
         const { results: heavyExams } = await env.DB.prepare(
-          `SELECT e.code, e.title, e.owner_id, e.created_at,
+          `SELECT e.code, e.title, e.subject, e.owner_id, e.created_at,
                   (LENGTH(e.exam_data_json) + LENGTH(e.answer_key_json) + LENGTH(e.solutions_json)) AS exam_bytes,
                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS sub_count,
                   (SELECT COALESCE(SUM(LENGTH(s.answers_json) + LENGTH(s.grading_json)), 0) FROM submissions s WHERE s.exam_code = e.code) AS sub_bytes
@@ -454,6 +508,71 @@ export async function onRequest(context) {
           quota_bytes: 5 * 1024 * 1024 * 1024,
           heavy_exams: heavyExams || [],
         });
+      }
+
+      // GET /api/super/subjects — list all subjects with exam counts
+      if (method === "GET" && segments.length === 2 && segments[1] === "subjects") {
+        const { results } = await env.DB.prepare(
+          `SELECT s.slug, s.name, s.created_at,
+                  (SELECT COUNT(*) FROM exams e WHERE LOWER(TRIM(e.subject)) = LOWER(TRIM(s.name))) AS exam_count
+           FROM subjects s ORDER BY s.name COLLATE NOCASE ASC`
+        ).all();
+        return jsonResp({ subjects: results || [] });
+      }
+
+      // POST /api/super/subjects — create a new subject (Super Admin ONLY)
+      if (method === "POST" && segments.length === 2 && segments[1] === "subjects") {
+        const body = await request.json().catch(() => ({}));
+        const name = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+        if (!name) return errResp("Vui lòng nhập tên môn học.", 400);
+        const slug = slugifySubject(name);
+        const dup = await env.DB.prepare(
+          "SELECT slug, name FROM subjects WHERE slug = ? OR LOWER(TRIM(name)) = LOWER(TRIM(?))"
+        ).bind(slug, name).first();
+        if (dup) return errResp(`Môn học "${dup.name}" đã tồn tại.`, 409);
+        const now = nowIso();
+        await env.DB.prepare("INSERT INTO subjects (slug, name, created_at) VALUES (?, ?, ?)")
+          .bind(slug, name, now).run();
+        return jsonResp({ status: "created", slug, name, created_at: now });
+      }
+
+      // PATCH /api/super/subjects/:slug — rename subject & sync exams/teachers safely (Super Admin ONLY)
+      if (method === "PATCH" && segments.length === 3 && segments[1] === "subjects") {
+        const oldSlug = decodeURIComponent(segments[2]).trim().toLowerCase();
+        const existingSubj = await env.DB.prepare("SELECT slug, name, created_at FROM subjects WHERE slug = ?").bind(oldSlug).first();
+        if (!existingSubj) return errResp("Không tìm thấy môn học cần đổi tên.", 404);
+        const body = await request.json().catch(() => ({}));
+        const newName = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+        if (!newName) return errResp("Vui lòng nhập tên môn học mới.", 400);
+        const newSlug = slugifySubject(newName);
+        const dup = await env.DB.prepare(
+          "SELECT slug, name FROM subjects WHERE (slug = ? OR LOWER(TRIM(name)) = LOWER(TRIM(?))) AND slug != ?"
+        ).bind(newSlug, newName, oldSlug).first();
+        if (dup) return errResp(`Môn học "${dup.name}" đã tồn tại.`, 409);
+
+        if (newSlug === oldSlug) {
+          await env.DB.prepare("UPDATE subjects SET name = ? WHERE slug = ?").bind(newName, oldSlug).run();
+        } else {
+          await env.DB.prepare("INSERT INTO subjects (slug, name, created_at) VALUES (?, ?, ?)")
+            .bind(newSlug, newName, existingSubj.created_at || nowIso()).run();
+          await env.DB.prepare("DELETE FROM subjects WHERE slug = ?").bind(oldSlug).run();
+        }
+        await env.DB.prepare(
+          "UPDATE exams SET subject = ? WHERE LOWER(TRIM(subject)) = LOWER(TRIM(?))"
+        ).bind(newName, existingSubj.name).run();
+        await env.DB.prepare(
+          "UPDATE teachers SET subject = ? WHERE LOWER(TRIM(subject)) = LOWER(TRIM(?))"
+        ).bind(newName, existingSubj.name).run();
+        return jsonResp({ status: "updated", old_slug: oldSlug, slug: newSlug, old_name: existingSubj.name, name: newName });
+      }
+
+      // DELETE /api/super/subjects/:slug — remove subject from master list (keeps existing exams intact)
+      if (method === "DELETE" && segments.length === 3 && segments[1] === "subjects") {
+        const slug = decodeURIComponent(segments[2]).trim().toLowerCase();
+        const existingSubj = await env.DB.prepare("SELECT slug, name FROM subjects WHERE slug = ?").bind(slug).first();
+        if (!existingSubj) return errResp("Không tìm thấy môn học cần xóa.", 404);
+        await env.DB.prepare("DELETE FROM subjects WHERE slug = ?").bind(slug).run();
+        return jsonResp({ status: "deleted", slug, name: existingSubj.name });
       }
 
       // GET /api/super/teachers
@@ -568,12 +687,14 @@ export async function onRequest(context) {
 
       // GET /api/super/backup.json — full system metadata & scores backup before cleanup
       if (method === "GET" && segments[1] === "backup.json") {
+        const { results: subjects } = await env.DB.prepare("SELECT slug, name, created_at FROM subjects ORDER BY name COLLATE NOCASE ASC").all();
         const { results: teachers } = await env.DB.prepare("SELECT username, full_name, subject, is_active, created_at FROM teachers").all();
-        const { results: exams } = await env.DB.prepare("SELECT code, title, owner_id, duration_min, result_mode, scoring_json, created_at FROM exams").all();
+        const { results: exams } = await env.DB.prepare("SELECT code, title, subject, owner_id, duration_min, result_mode, scoring_json, created_at FROM exams").all();
         const { results: subs } = await env.DB.prepare("SELECT id, exam_code, student_name, student_class, student_sbd, score_total, score_p1, score_p2, score_p3, duration_sec, submitted_at FROM submissions").all();
         const payload = JSON.stringify({
           exported_at: nowIso(),
           version: APP_VERSION,
+          subjects: subjects || [],
           teachers: teachers || [],
           exams: exams || [],
           submissions: subs || [],
@@ -591,20 +712,32 @@ export async function onRequest(context) {
     }
 
     // === TEACHER & SUPER ADMIN EXAM ROUTES (/api/admin/...) ===
+    if (method === "GET" && segments.length === 2 && segments[1] === "subjects") {
+      const { results } = await env.DB.prepare(
+        "SELECT slug, name, created_at FROM subjects ORDER BY name COLLATE NOCASE ASC"
+      ).all();
+      let teacherSubject = "";
+      if (user.role === "teacher") {
+        const tRow = await env.DB.prepare("SELECT subject FROM teachers WHERE LOWER(TRIM(username)) = ?")
+          .bind(normOwner(user.username)).first();
+        teacherSubject = (tRow && tRow.subject) || "";
+      }
+      return jsonResp({ subjects: results || [], teacher_subject: teacherSubject });
+    }
     if (method === "GET" && segments.length === 2 && segments[1] === "exams") {
       const sql = user.role === "super"
-        ? `SELECT e.code, e.title, e.owner_id, e.duration_min, e.result_mode, e.is_active,
+        ? `SELECT e.code, e.title, e.subject, e.owner_id, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
            FROM exams e ORDER BY e.created_at DESC`
-        : `SELECT e.code, e.title, e.owner_id, e.duration_min, e.result_mode, e.is_active,
+        : `SELECT e.code, e.title, e.subject, e.owner_id, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
            FROM exams e WHERE LOWER(TRIM(e.owner_id)) = ? ORDER BY e.created_at DESC`;
       const stmt = env.DB.prepare(sql);
       const { results } = user.role === "super" ? await stmt.all() : await stmt.bind(normOwner(user.username)).all();
       const exams = (results || []).map((r) => ({
-        code: r.code, title: r.title, owner_id: r.owner_id || "admin",
+        code: r.code, title: r.title, subject: r.subject || "", owner_id: r.owner_id || "admin",
         duration_min: r.duration_min, result_mode: r.result_mode,
         is_active: Boolean(r.is_active), scoring: JSON.parse(r.scoring_json),
         submission_count: r.submission_count || 0,
@@ -623,6 +756,7 @@ export async function onRequest(context) {
       }
 
       const title = String(body.title || "Đề thi").trim();
+      const subject = String(body.subject || "").trim().slice(0, 80);
       const durationMin = Math.min(360, Math.max(1, parseInt(body.duration_min, 10) || 60));
       const resultMode = ["immediate", "score_only", "locked"].includes(body.result_mode) ? body.result_mode : "immediate";
       const now = nowIso();
@@ -630,12 +764,13 @@ export async function onRequest(context) {
 
       await env.DB.prepare(
         `INSERT INTO exams (
-          code, title, owner_id, duration_min, result_mode,
+          code, title, subject, owner_id, duration_min, result_mode,
           scoring_json, exam_data_json, answer_key_json, solutions_json,
           is_active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
         ON CONFLICT(code) DO UPDATE SET
           title = excluded.title,
+          subject = excluded.subject,
           duration_min = excluded.duration_min,
           result_mode = excluded.result_mode,
           scoring_json = excluded.scoring_json,
@@ -644,14 +779,14 @@ export async function onRequest(context) {
           solutions_json = excluded.solutions_json,
           updated_at = excluded.updated_at`
       ).bind(
-        code, title, ownerId, durationMin, resultMode,
+        code, title, subject, ownerId, durationMin, resultMode,
         JSON.stringify(body.scoring || {}), JSON.stringify(body.exam_data || {}),
         JSON.stringify(body.answer_key || {}), JSON.stringify(body.solutions || {}),
         now, now
       ).run();
 
       return jsonResp({
-        code, title, owner_id: ownerId, updated_at: now,
+        code, title, subject, owner_id: ownerId, updated_at: now,
         student_url: `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(code)}`,
       });
     }
@@ -665,9 +800,10 @@ export async function onRequest(context) {
       const newMode = ["immediate", "score_only", "locked"].includes(body.result_mode) ? body.result_mode : exRow.result_mode;
       const newActive = typeof body.is_active === "boolean" ? (body.is_active ? 1 : 0) : exRow.is_active;
       const newDur = body.duration_min ? Math.min(360, Math.max(1, parseInt(body.duration_min, 10))) : exRow.duration_min;
+      const newSubj = body.subject !== undefined ? String(body.subject || "").trim().slice(0, 80) : (exRow.subject || "");
       await env.DB.prepare(
-        "UPDATE exams SET result_mode = ?, is_active = ?, duration_min = ?, updated_at = ? WHERE code = ?"
-      ).bind(newMode, newActive, newDur, nowIso(), code).run();
+        "UPDATE exams SET result_mode = ?, is_active = ?, duration_min = ?, subject = ?, updated_at = ? WHERE code = ?"
+      ).bind(newMode, newActive, newDur, newSubj, nowIso(), code).run();
       return jsonResp({ status: "updated", code });
     }
 
@@ -715,7 +851,7 @@ export async function onRequest(context) {
 
       return jsonResp({
         exam: {
-          code: ex.code, title: ex.title, owner_id: ex.owner_id,
+          code: ex.code, title: ex.title, subject: ex.subject || "", owner_id: ex.owner_id,
           duration_min: ex.duration_min, result_mode: ex.result_mode,
           is_active: ex.is_active, scoring: ex.scoring,
           questions, answer_key: ex.answer_key, solutions: ex.solutions,
@@ -763,7 +899,7 @@ export async function onRequest(context) {
         if (m > 0) return `${m}p ${pad(s0)}s`;
         return `${s0}s`;
       };
-      const header = ["STT", "Họ và tên", "Lớp", "SBD", "Tổng điểm", "Phần I", "Phần II", "Phần III", "Bắt đầu", "Kết thúc", "Tổng thời gian"];
+      const header = ["STT", "Họ và tên", "Lớp", "SBD", "Môn", "Tổng điểm", "Phần I", "Phần II", "Phần III", "Bắt đầu", "Kết thúc", "Tổng thời gian"];
       for (const q of questions) header.push(`P${q.part}-C${q.number}`);
 
       const lines = [header.map(csvCell).join(",")];
@@ -771,7 +907,7 @@ export async function onRequest(context) {
         const endMs = Date.parse(s.submitted_at);
         const startIso = Number.isNaN(endMs) ? "" : new Date(endMs - Math.max(0, parseInt(s.duration_sec, 10) || 0) * 1000).toISOString();
         const row = [
-          idx + 1, s.student_name, s.student_class, s.student_sbd,
+          idx + 1, s.student_name, s.student_class, s.student_sbd, ex.subject || "",
           s.score_total, s.score_p1, s.score_p2, s.score_p3,
           startIso ? fmtVnTime(startIso) : "", fmtVnTime(s.submitted_at), fmtDur(s.duration_sec),
         ];

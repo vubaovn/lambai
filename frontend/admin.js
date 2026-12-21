@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d29");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d32");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -15,6 +15,9 @@
   let parsedExam = null;
   let activeResults = null;
   let activeModalSub = null;
+  let allSubjects = [];
+  let teacherDefaultSubject = "";
+  let cachedExams = [];
 
   const els = {
     banner: document.getElementById("adminBanner"),
@@ -40,6 +43,11 @@
     btnSuperRefresh: document.getElementById("btnSuperRefresh"),
     btnSuperBackup: document.getElementById("btnSuperBackup"),
     superStatsGrid: document.getElementById("superStatsGrid"),
+    sNewName: document.getElementById("sNewName"),
+    btnCreateSubject: document.getElementById("btnCreateSubject"),
+    subjectChipList: document.getElementById("subjectChipList"),
+    subjectCountBadge: document.getElementById("subjectCountBadge"),
+    subjectDatalist: document.getElementById("subjectDatalist"),
     tNewUser: document.getElementById("tNewUser"),
     tNewName: document.getElementById("tNewName"),
     tNewSubj: document.getElementById("tNewSubj"),
@@ -53,6 +61,7 @@
     parsedBox: document.getElementById("parsedBox"),
     parsedSummary: document.getElementById("parsedSummary"),
     cfgTitle: document.getElementById("cfgTitle"),
+    cfgSubject: document.getElementById("cfgSubject"),
     cfgCode: document.getElementById("cfgCode"),
     cfgDuration: document.getElementById("cfgDuration"),
     cfgResultMode: document.getElementById("cfgResultMode"),
@@ -72,6 +81,7 @@
     keyPreviewBox: document.getElementById("keyPreviewBox"),
     btnPublishExam: document.getElementById("btnPublishExam"),
     publishedLinkBox: document.getElementById("publishedLinkBox"),
+    filterExamSubject: document.getElementById("filterExamSubject"),
     btnRefreshExams: document.getElementById("btnRefreshExams"),
     thOwnerCol: document.getElementById("thOwnerCol"),
     examListBody: document.getElementById("examListBody"),
@@ -87,7 +97,6 @@
     subModalTitle: document.getElementById("subModalTitle"),
     subModalBody: document.getElementById("subModalBody"),
     btnPrintSingleSub: document.getElementById("btnPrintSingleSub"),
-    btnPrintSingleSubBottom: document.getElementById("btnPrintSingleSubBottom"),
     btnCloseModal: document.getElementById("btnCloseModal"),
     btnCloseModalBottom: document.getElementById("btnCloseModalBottom"),
     btnModalScrollTop: document.getElementById("btnModalScrollTop"),
@@ -120,6 +129,53 @@
     if (els.storageBadge) els.storageBadge.classList.toggle("hidden", !isSuper);
     if (els.thOwnerCol) els.thOwnerCol.classList.toggle("hidden", !isSuper);
     els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `Giáo viên: ${authUser}`;
+  }
+
+  function findBestSubjectMatch(rawText) {
+    const t = String(rawText || "").trim().toLowerCase();
+    if (!t || !allSubjects.length) return "";
+    const exact = allSubjects.find((s) => s.name.toLowerCase() === t);
+    if (exact) return exact.name;
+    const prefix = allSubjects.find((s) => t.startsWith(s.name.toLowerCase()) || s.name.toLowerCase().startsWith(t));
+    return prefix ? prefix.name : "";
+  }
+
+  function syncSubjectControls() {
+    const names = allSubjects.map((s) => s.name);
+    if (els.cfgSubject) {
+      const prev = els.cfgSubject.value;
+      els.cfgSubject.innerHTML = `<option value="">— Chọn môn học —</option>` +
+        names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      if (prev && names.includes(prev)) {
+        els.cfgSubject.value = prev;
+      } else {
+        const autoMatch = findBestSubjectMatch(teacherDefaultSubject);
+        if (autoMatch) els.cfgSubject.value = autoMatch;
+      }
+    }
+    if (els.filterExamSubject) {
+      const prevF = els.filterExamSubject.value;
+      const extraFromExams = cachedExams.map((e) => e.subject).filter((x) => x && !names.includes(x));
+      const allFilterNames = Array.from(new Set(names.concat(extraFromExams)));
+      els.filterExamSubject.innerHTML = `<option value="">Tất cả môn</option>` +
+        allFilterNames.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("") +
+        `<option value="__none__">Chưa gắn môn</option>`;
+      if (prevF) els.filterExamSubject.value = prevF;
+    }
+    if (els.subjectDatalist) {
+      els.subjectDatalist.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+    }
+  }
+
+  async function loadSubjects() {
+    if (!authToken) return;
+    try {
+      const resp = await API.apiRequest("/api/admin/subjects", { method: "GET", headers: authHeaders() });
+      const data = await resp.json();
+      allSubjects = data.subjects || [];
+      if (data.teacher_subject) teacherDefaultSubject = data.teacher_subject;
+      syncSubjectControls();
+    } catch (_) {}
   }
 
   function switchTab(name) {
@@ -171,8 +227,10 @@
       updateStorageBadge(data.storage);
       applyRoleUI();
       setBanner("", "info");
+      if (data.subject) teacherDefaultSubject = data.subject;
       els.viewLogin.classList.add("hidden");
       els.viewDashboard.classList.remove("hidden");
+      loadSubjects();
     } catch (err) {
       setBanner(err.message, "err");
     }
@@ -278,6 +336,12 @@
       });
     }
     els.cfgTitle.value = parsedExam.title || "";
+    if (els.cfgSubject && !els.cfgSubject.value && allSubjects.length) {
+      const titleLow = String(parsedExam.title || "").toLowerCase();
+      const matchedFromTitle = allSubjects.find((s) => titleLow.includes(s.name.toLowerCase()));
+      const autoSubj = (matchedFromTitle && matchedFromTitle.name) || findBestSubjectMatch(teacherDefaultSubject);
+      if (autoSubj) els.cfgSubject.value = autoSubj;
+    }
     els.cfgN1.value = c.part1;
     els.cfgN2.value = c.part2;
     els.cfgN3.value = c.part3;
@@ -344,6 +408,7 @@
         body: JSON.stringify({
           code: els.cfgCode.value.trim() || null,
           title: els.cfgTitle.value.trim() || parsedExam.title,
+          subject: els.cfgSubject ? els.cfgSubject.value.trim() : "",
           duration_min: parseInt(els.cfgDuration.value, 10) || 60,
           result_mode: els.cfgResultMode.value,
           scoring,
@@ -358,8 +423,9 @@
       const saved = await resp.json();
       setBanner("", "info");
       els.publishedLinkBox.classList.remove("hidden");
-      els.publishedLinkBox.innerHTML = `Đã tạo đề thành công! Link gửi học sinh: <a href="${escapeHtml(saved.student_url)}" target="_blank" rel="noopener"><strong>${escapeHtml(saved.student_url)}</strong></a> ` +
-        `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(saved.student_url)}" style="margin-left:8px;">Sao chép link</button>`;
+      const subjTxt = saved.subject ? ` (Môn: <strong>${escapeHtml(saved.subject)}</strong>)` : "";
+      els.publishedLinkBox.innerHTML = `<div class="lb-between"><span>Đã tạo đề thành công${subjTxt}! Link gửi học sinh: <a href="${escapeHtml(saved.student_url)}" target="_blank" rel="noopener"><strong>${escapeHtml(saved.student_url)}</strong></a></span>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(saved.student_url)}">Sao chép link</button></div>`;
     } catch (err) {
       setBanner(err.message, "err");
     } finally {
@@ -370,6 +436,7 @@
   async function loadExams() {
     setBanner("Đang tải danh sách đề...", "info");
     try {
+      if (!allSubjects.length) await loadSubjects();
       const resp = await API.apiRequest("/api/admin/exams", {
         method: "GET",
         headers: authHeaders(),
@@ -377,7 +444,9 @@
       const data = await resp.json();
       updateStorageBadge(data.storage);
       setBanner("", "info");
-      renderExamList(data.exams || []);
+      cachedExams = data.exams || [];
+      syncSubjectControls();
+      renderExamList(cachedExams);
     } catch (err) {
       setBanner(err.message, "err");
     }
@@ -385,40 +454,56 @@
 
   function renderExamList(exams) {
     const isSuper = authRole === "super";
-    if (!exams.length) {
-      els.examListBody.innerHTML = `<tr><td colspan="${isSuper ? 8 : 7}" style="color:var(--lb-muted);">Chưa có đề nào. Hãy chuyển sang mục 1 để tải đề thi Word lên.</td></tr>`;
+    const filterVal = els.filterExamSubject ? els.filterExamSubject.value : "";
+    const list = (exams || []).filter((ex) => {
+      if (!filterVal) return true;
+      if (filterVal === "__none__") return !ex.subject;
+      return (ex.subject || "") === filterVal;
+    });
+    if (!list.length) {
+      const emptyMsg = filterVal
+        ? "Không có đề nào thuộc bộ lọc môn học đang chọn."
+        : "Chưa có đề nào. Hãy chuyển sang mục 1 để tải đề thi Word lên.";
+      els.examListBody.innerHTML = `<tr><td colspan="${isSuper ? 8 : 7}" style="color:var(--lb-muted);">${emptyMsg}</td></tr>`;
       return;
     }
-    els.examListBody.innerHTML = exams.map((ex) => {
+    const subjNames = allSubjects.map((s) => s.name);
+    els.examListBody.innerHTML = list.map((ex) => {
       const link = `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(ex.code)}`;
       const isAct = ex.is_active !== false;
       const statusBadge = isAct
         ? `<span class="lb-badge lb-badge-ok">Đang mở</span>`
         : `<span class="lb-badge lb-badge-err">Đã khóa</span>`;
+      const curSubj = ex.subject || "";
+      const optsList = curSubj && !subjNames.includes(curSubj) ? [curSubj].concat(subjNames) : subjNames;
+      const subjSelectHtml = `<div class="lb-exam-subj-row"><select class="lb-subj-inline" data-subj-code="${escapeHtml(ex.code)}" title="Chọn hoặc đổi môn học">` +
+        `<option value="">— Chưa chọn môn —</option>` +
+        optsList.map((n) => `<option value="${escapeHtml(n)}"${n === curSubj ? " selected" : ""}>${escapeHtml(n)}</option>`).join("") +
+        `</select></div>`;
       return `<tr>` +
         `<td><strong>${escapeHtml(ex.code)}</strong></td>` +
-        `<td><strong>${escapeHtml(ex.title)}</strong></td>` +
+        `<td><div><strong>${escapeHtml(ex.title)}</strong></div>${subjSelectHtml}</td>` +
         (isSuper ? `<td>${escapeHtml(ex.owner_id || "admin")}</td>` : "") +
-        `<td><div class="lb-row" style="gap:4px;flex-wrap:nowrap;">` +
-          `<input type="number" min="1" max="360" value="${ex.duration_min || 60}" class="lb-input" style="width:62px;padding:3px 6px;font-size:12px;" data-dur-input="${escapeHtml(ex.code)}" title="Thời gian làm bài (phút)">` +
+        `<td><div class="lb-dur-group">` +
+          `<input type="number" min="1" max="360" value="${ex.duration_min || 60}" class="lb-input lb-dur-input" data-dur-input="${escapeHtml(ex.code)}" title="Thời gian làm bài (phút)">` +
           `<button type="button" class="lb-btn lb-btn-sm" data-dur-add="${escapeHtml(ex.code)}" data-add="5" title="Gia hạn thêm 5 phút">+5p</button>` +
           `<button type="button" class="lb-btn lb-btn-sm" data-dur-add="${escapeHtml(ex.code)}" data-add="10" title="Gia hạn thêm 10 phút">+10p</button>` +
           `<button type="button" class="lb-btn lb-btn-sm" data-dur-save="${escapeHtml(ex.code)}" title="Lưu thời gian làm bài">Lưu</button>` +
         `</div></td>` +
         `<td><span class="lb-badge lb-badge-ok">${ex.submission_count} bài</span></td>` +
-        `<td><select class="lb-select" style="min-width:165px;" data-mode-code="${escapeHtml(ex.code)}">` +
+        `<td><select class="lb-select lb-mode-select" data-mode-code="${escapeHtml(ex.code)}">` +
         `<option value="immediate"${ex.result_mode === "immediate" ? " selected" : ""}>Xem ngay + Đáp án</option>` +
         `<option value="score_only"${ex.result_mode === "score_only" ? " selected" : ""}>Chỉ báo điểm</option>` +
         `<option value="locked"${ex.result_mode === "locked" ? " selected" : ""}>Khóa kết quả</option>` +
         `</select></td>` +
         `<td>${statusBadge}</td>` +
-        `<td class="lb-row">` +
+        `<td><div class="lb-row">` +
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-view-res="${escapeHtml(ex.code)}">Xem KQ</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-preview-code="${escapeHtml(ex.code)}">Xem đề &amp; LG</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
         ((isSuper || (ex.submission_count || 0) === 0) ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
-        `</td></tr>`;
+        `</div></td></tr>`;
     }).join("");
   }
 
@@ -467,7 +552,7 @@
   function renderResultsPanel() {
     const { exam, submissions, question_stats } = activeResults;
     els.resultsPanel.classList.remove("hidden");
-    els.resExamTitle.textContent = `Kết quả: ${exam.title} (${submissions.length} bài nộp)`;
+    els.resExamTitle.textContent = `Kết quả: ${exam.subject ? "[" + exam.subject + "] " : ""}${exam.title} (${submissions.length} bài nộp)`;
 
     if (!submissions.length) {
       els.submissionsBody.innerHTML = `<tr><td colspan="10" style="color:var(--lb-muted);">Chưa có học sinh nào nộp bài.</td></tr>`;
@@ -486,12 +571,12 @@
         `<td style="font-size:12px;white-space:nowrap;">${escapeHtml(startText)}</td>` +
         `<td style="font-size:12px;white-space:nowrap;">${escapeHtml(endText)}</td>` +
         `<td style="font-size:12px;white-space:nowrap;font-weight:700;">${escapeHtml(durText)}</td>` +
-        `<td class="lb-row">` +
+        `<td><div class="lb-row">` +
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-inspect-sub="${escapeHtml(s.id)}">Xem bài</button>` +
         `<a class="lb-btn lb-btn-sm" style="text-decoration:none;" href="./?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}&gv=1" target="_blank" rel="noopener">Mở trang</a>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}">Copy link HS</button>` +
         (authRole === "super" ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-sub="${escapeHtml(s.id)}" data-del-sub-name="${escapeHtml(s.student_name)}">Xóa bài</button>` : "") +
-        `</td>` +
+        `</div></td>` +
         `</tr>`;
       }).join("");
     }
@@ -510,7 +595,7 @@
   function buildStudentSheetHtml(exam, sub) {
     const det = sub.grading.details || {};
     let html = `<div class="lb-print-page" style="padding:12px 0;">`;
-    html += `<h3 style="margin:0 0 6px;">PHIẾU KẾT QUẢ BÀI LÀM — ${escapeHtml(exam.title)}</h3>`;
+    html += `<h3 style="margin:0 0 6px;">PHIẾU KẾT QUẢ BÀI LÀM${exam.subject ? " — MÔN " + escapeHtml(exam.subject).toUpperCase() : ""} — ${escapeHtml(exam.title)}</h3>`;
     const _st = formatDateTimeVN(getStartedIso(sub.submitted_at, sub.duration_sec));
     const _et = formatDateTimeVN(sub.submitted_at);
     const _dt = formatDurationVN(sub.duration_sec);
@@ -565,7 +650,7 @@
 
     let html = `<div class="lb-modal-summary">` +
       `<div class="lb-between lb-modal-sum-row">` +
-      `<div><strong>${escapeHtml(sub.student_name)}</strong>${sub.student_class ? " · Lớp " + escapeHtml(sub.student_class) : ""}${sub.student_sbd ? " · SBD " + escapeHtml(sub.student_sbd) : ""}` +
+      `<div>${exam.subject ? `<span class="lb-subj-tag">${escapeHtml(exam.subject)}</span> ` : ""}<strong>${escapeHtml(sub.student_name)}</strong>${sub.student_class ? " · Lớp " + escapeHtml(sub.student_class) : ""}${sub.student_sbd ? " · SBD " + escapeHtml(sub.student_sbd) : ""}` +
       ` · Tổng: <strong style="color:var(--lb-primary);">${sub.score_total}/${exam.scoring.max_score}đ</strong> (P.I: ${sub.score_p1} · P.II: ${sub.score_p2} · P.III: ${sub.score_p3})</div>` +
       `<div class="lb-row lb-modal-sum-actions">` +
       `<label class="lb-wrong-chip">` +
@@ -627,7 +712,6 @@
     if (!sub) return;
     activeModalSub = sub;
     els.btnPrintSingleSub.classList.remove("hidden");
-    if (els.btnPrintSingleSubBottom) els.btnPrintSingleSubBottom.classList.remove("hidden");
     els.subModalTitle.textContent = `Bài làm: ${sub.student_name} (${sub.score_total}/${activeResults.exam.scoring.max_score}đ)`;
     els.subModalBody.innerHTML = buildFullStudentReviewHtml(activeResults.exam, sub);
     els.subModal.classList.remove("hidden");
@@ -723,7 +807,6 @@
   });
 
   els.btnPrintSingleSub.addEventListener("click", printSingleSub);
-  if (els.btnPrintSingleSubBottom) els.btnPrintSingleSubBottom.addEventListener("click", printSingleSub);
 
   els.keyPreviewBox.addEventListener("change", (ev) => {
     if (!parsedExam) return;
@@ -818,9 +901,8 @@
         const ak = ex.answer_key || {};
         activeModalSub = null;
         els.btnPrintSingleSub.classList.add("hidden");
-        if (els.btnPrintSingleSubBottom) els.btnPrintSingleSubBottom.classList.add("hidden");
         els.subModalTitle.textContent = `Đề & Lời giải — ${ex.title || code} (${ex.code || code})`;
-        let html = `<div class="lb-modal-meta">Thời gian: <b>${ex.duration_min} phút</b> · Tổng: <b>${qs.length} câu</b> · Lời giải: <b>${Object.keys(sols).length}/${qs.length} câu</b></div>`;
+        let html = `<div class="lb-modal-meta">${ex.subject ? `<span class="lb-subj-tag">${escapeHtml(ex.subject)}</span> · ` : ""}Thời gian: <b>${ex.duration_min} phút</b> · Tổng: <b>${qs.length} câu</b> · Lời giải: <b>${Object.keys(sols).length}/${qs.length} câu</b></div>`;
         for (let i = 0; i < qs.length; i++) {
           const q = qs[i];
           let keyTxt = "";
@@ -883,7 +965,27 @@
     }
   });
 
+  if (els.filterExamSubject) {
+    els.filterExamSubject.addEventListener("change", () => renderExamList(cachedExams));
+  }
+
   els.examListBody.addEventListener("change", async (ev) => {
+    const subjSel = ev.target.closest("[data-subj-code]");
+    if (subjSel) {
+      const code = subjSel.dataset.subjCode;
+      const newSubj = subjSel.value;
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ subject: newSubj }),
+        });
+        const hit = cachedExams.find((x) => x.code === code);
+        if (hit) hit.subject = newSubj;
+        setBanner(newSubj ? `Đã gắn môn "${newSubj}" cho đề ${code}.` : `Đã bỏ chọn môn cho đề ${code}.`, "ok");
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
     const sel = ev.target.closest("[data-mode-code]");
     if (!sel) return;
     try {
@@ -907,12 +1009,17 @@
     if (authRole !== "super") return;
     setBanner("Đang tải dữ liệu Quản trị tối cao...", "info");
     try {
-      const [rStats, rTeachers] = await Promise.all([
+      const [rStats, rTeachers, rSubjects] = await Promise.all([
         API.apiRequest("/api/super/stats", { method: "GET", headers: authHeaders() }),
         API.apiRequest("/api/super/teachers", { method: "GET", headers: authHeaders() }),
+        API.apiRequest("/api/super/subjects", { method: "GET", headers: authHeaders() }),
       ]);
       const st = await rStats.json();
       const tc = await rTeachers.json();
+      const sb = await rSubjects.json();
+      allSubjects = sb.subjects || [];
+      syncSubjectControls();
+      renderSubjectChips(allSubjects);
       setBanner("", "info");
 
       const pct = ((st.total_bytes / st.quota_bytes) * 100).toFixed(3);
@@ -932,11 +1039,11 @@
           `<td>${escapeHtml(t.subject)}</td>` +
           `<td>${t.exam_count}</td>` +
           `<td>${t.is_active ? '<span class="lb-badge lb-badge-ok">Đang mở</span>' : '<span class="lb-badge lb-badge-err">Đã khóa</span>'}</td>` +
-          `<td class="lb-row">` +
+          `<td><div class="lb-row">` +
           `<button type="button" class="lb-btn lb-btn-sm" data-t-toggle="${escapeHtml(t.username)}" data-active="${t.is_active ? '1' : '0'}">${t.is_active ? "Khóa" : "Mở"}</button>` +
           `<button type="button" class="lb-btn lb-btn-sm" data-t-reset="${escapeHtml(t.username)}">Đổi MK</button>` +
           `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-t-del="${escapeHtml(t.username)}">Xóa</button>` +
-          `</td></tr>`).join("");
+          `</div></td></tr>`).join("");
       }
 
       const heavy = st.heavy_exams || [];
@@ -945,15 +1052,54 @@
       } else {
         els.heavyExamsBody.innerHTML = heavy.map((h) => `<tr>` +
           `<td><code>${escapeHtml(h.code)}</code></td>` +
-          `<td><strong>${escapeHtml(h.title)}</strong></td>` +
+          `<td><strong>${escapeHtml(h.title)}</strong>${h.subject ? ` <span class="lb-subj-tag">${escapeHtml(h.subject)}</span>` : ""}</td>` +
           `<td><code>${escapeHtml(h.owner_id || "admin")}</code></td>` +
           `<td>${fmtKB(h.exam_bytes)}</td>` +
           `<td>${h.sub_count} bài (${fmtKB(h.sub_bytes)})</td>` +
-          `<td class="lb-row">` +
+          `<td><div class="lb-row">` +
           `<button type="button" class="lb-btn lb-btn-sm" data-clear-subs="${escapeHtml(h.code)}">Dọn bài nộp</button>` +
           `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(h.code)}">Xóa đề</button>` +
-          `</td></tr>`).join("");
+          `</div></td></tr>`).join("");
       }
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  function renderSubjectChips(list) {
+    if (els.subjectCountBadge) els.subjectCountBadge.textContent = `${list.length} môn`;
+    if (!els.subjectChipList) return;
+    if (!list.length) {
+      els.subjectChipList.innerHTML = `<span style="font-size:13px;color:var(--lb-muted);">Chưa có môn học nào. Hãy nhập tên môn ở ô trên để thêm.</span>`;
+      return;
+    }
+    els.subjectChipList.innerHTML = list.map((s) =>
+      `<span class="lb-subject-chip">` +
+        `<span>${escapeHtml(s.name)}</span>` +
+        (s.exam_count ? `<small class="lb-subject-cnt">${s.exam_count}</small>` : "") +
+        `<button type="button" class="lb-subject-edit" data-s-edit="${escapeHtml(s.slug)}" data-s-name="${escapeHtml(s.name)}" title="Đổi tên môn ${escapeHtml(s.name)}" aria-label="Đổi tên môn ${escapeHtml(s.name)}"><i class="fas fa-pen"></i></button>` +
+        `<button type="button" class="lb-subject-del" data-s-del="${escapeHtml(s.slug)}" data-s-name="${escapeHtml(s.name)}" title="Xóa môn ${escapeHtml(s.name)}" aria-label="Xóa môn ${escapeHtml(s.name)}">&times;</button>` +
+      `</span>`
+    ).join("");
+  }
+
+  async function createSubject() {
+    if (!els.sNewName) return;
+    const name = els.sNewName.value.trim();
+    if (!name) {
+      setBanner("Vui lòng nhập tên môn học cần thêm.", "warn");
+      els.sNewName.focus();
+      return;
+    }
+    try {
+      await API.apiRequest("/api/super/subjects", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ name }),
+      });
+      els.sNewName.value = "";
+      setBanner(`Đã thêm môn học "${name}".`, "ok");
+      loadSuperPanel();
     } catch (err) {
       setBanner(err.message, "err");
     }
@@ -1009,9 +1155,40 @@
   els.tabBtnSuper.addEventListener("click", () => switchTab("super"));
   els.btnSuperRefresh.addEventListener("click", loadSuperPanel);
   els.btnSuperBackup.addEventListener("click", downloadBackup);
+  if (els.btnCreateSubject) els.btnCreateSubject.addEventListener("click", createSubject);
+  if (els.sNewName) els.sNewName.addEventListener("keydown", (e) => { if (e.key === "Enter") createSubject(); });
   els.btnCreateTeacher.addEventListener("click", createTeacher);
 
   document.addEventListener("click", async (ev) => {
+    const sEdit = ev.target.closest("[data-s-edit]");
+    if (sEdit) {
+      const slug = sEdit.dataset.sEdit;
+      const oldName = sEdit.dataset.sName || "";
+      const nextName = prompt(`Nhập tên mới cho môn "${oldName}" (các đề đang gắn môn này sẽ tự cập nhật theo):`, oldName);
+      if (!nextName || !nextName.trim() || nextName.trim() === oldName) return;
+      try {
+        await API.apiRequest(`/api/super/subjects/${encodeURIComponent(slug)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ name: nextName.trim() }),
+        });
+        setBanner(`Đã đổi tên môn "${oldName}" thành "${nextName.trim()}" và đồng bộ các đề liên quan.`, "ok");
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const sDel = ev.target.closest("[data-s-del]");
+    if (sDel) {
+      const slug = sDel.dataset.sDel;
+      const sName = sDel.dataset.sName || slug;
+      if (!confirm(`Xóa môn "${sName}" khỏi danh sách? (Các đề cũ đã tạo vẫn giữ nguyên tên môn)`)) return;
+      try {
+        await API.apiRequest(`/api/super/subjects/${encodeURIComponent(slug)}`, { method: "DELETE", headers: authHeaders() });
+        setBanner(`Đã xóa môn "${sName}".`, "ok");
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
     const tTog = ev.target.closest("[data-t-toggle]");
     if (tTog) {
       const u = tTog.dataset.tToggle;
@@ -1089,6 +1266,7 @@
     applyRoleUI();
     els.viewLogin.classList.add("hidden");
     els.viewDashboard.classList.remove("hidden");
+    loadSubjects();
   } else {
     setLoginMode("teacher");
   }
