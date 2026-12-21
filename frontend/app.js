@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d27");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d29");
   API.initEcoNav();
 
   const els = {

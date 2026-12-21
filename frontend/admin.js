@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d27");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d29");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -631,7 +631,8 @@
     els.subModalTitle.textContent = `Bài làm: ${sub.student_name} (${sub.score_total}/${activeResults.exam.scoring.max_score}đ)`;
     els.subModalBody.innerHTML = buildFullStudentReviewHtml(activeResults.exam, sub);
     els.subModal.classList.remove("hidden");
-    if (els.subModalPanel) els.subModalPanel.scrollTop = 0;
+    document.body.classList.add("lb-modal-open");
+    if (els.subModalBody) els.subModalBody.scrollTop = 0;
     API.renderMathIn(els.subModalBody);
     const chkModal = document.getElementById("chkOnlyWrongModal");
     if (chkModal) {
@@ -693,6 +694,7 @@
   els.btnExportXlsx.addEventListener("click", downloadExcel);
   function closeSubModal() {
     els.subModal.classList.add("hidden");
+    document.body.classList.remove("lb-modal-open");
   }
   function printSingleSub() {
     if (!activeResults || !activeModalSub) return;
@@ -704,7 +706,7 @@
   if (els.btnCloseModalBottom) els.btnCloseModalBottom.addEventListener("click", closeSubModal);
   if (els.btnModalScrollTop) {
     els.btnModalScrollTop.addEventListener("click", () => {
-      if (els.subModalPanel) els.subModalPanel.scrollTo({ top: 0, behavior: "smooth" });
+      if (els.subModalBody) els.subModalBody.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
   els.subModal.addEventListener("click", (ev) => {
@@ -838,7 +840,8 @@
         els.subModalBody.innerHTML = html;
         if (API && API.renderMathIn) API.renderMathIn(els.subModalBody);
         els.subModal.classList.remove("hidden");
-        if (els.subModalPanel) els.subModalPanel.scrollTop = 0;
+        document.body.classList.add("lb-modal-open");
+        if (els.subModalBody) els.subModalBody.scrollTop = 0;
         setBanner("", "info");
       } catch (err) { setBanner(err.message || "Không tải được đề & lời giải.", "err"); }
       return;
