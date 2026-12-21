@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d36");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d38");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -1394,6 +1394,15 @@
     }
   }
 
+  function refreshSubjectOrderNumbers() {
+    if (!els.subjectChipList) return;
+    const chips = els.subjectChipList.querySelectorAll(".lb-subject-chip");
+    for (let i = 0; i < chips.length; i++) {
+      const ord = chips[i].querySelector(".lb-subject-ord");
+      if (ord) ord.textContent = `${i + 1}.`;
+    }
+  }
+
   function renderSubjectChips(list) {
     if (els.subjectCountBadge) els.subjectCountBadge.textContent = `${list.length} môn`;
     if (!els.subjectChipList) return;
@@ -1402,16 +1411,233 @@
       return;
     }
     els.subjectChipList.innerHTML = list.map((s, idx) =>
-      `<span class="lb-subject-chip">` +
+      `<span class="lb-subject-chip" data-s-slug="${escapeHtml(s.slug)}">` +
+        `<span class="lb-subject-grip" title="Giữ và kéo để đổi thứ tự" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>` +
         `<small class="lb-subject-ord">${idx + 1}.</small>` +
-        `<span>${escapeHtml(s.name)}</span>` +
+        `<span class="lb-subject-name">${escapeHtml(s.name)}</span>` +
         (s.exam_count ? `<small class="lb-subject-cnt">${s.exam_count}</small>` : "") +
-        (idx > 0 ? `<button type="button" class="lb-subject-move" data-s-move="up" data-s-slug="${escapeHtml(s.slug)}" title="Đưa lên trước" aria-label="Đưa ${escapeHtml(s.name)} lên"><i class="fas fa-chevron-left"></i></button>` : "") +
-        (idx < list.length - 1 ? `<button type="button" class="lb-subject-move" data-s-move="down" data-s-slug="${escapeHtml(s.slug)}" title="Đưa xuống sau" aria-label="Đưa ${escapeHtml(s.name)} xuống"><i class="fas fa-chevron-right"></i></button>` : "") +
         `<button type="button" class="lb-subject-edit" data-s-edit="${escapeHtml(s.slug)}" data-s-name="${escapeHtml(s.name)}" title="Đổi tên môn ${escapeHtml(s.name)}" aria-label="Đổi tên môn ${escapeHtml(s.name)}"><i class="fas fa-pen"></i></button>` +
         `<button type="button" class="lb-subject-del" data-s-del="${escapeHtml(s.slug)}" data-s-name="${escapeHtml(s.name)}" title="Xóa môn ${escapeHtml(s.name)}" aria-label="Xóa môn ${escapeHtml(s.name)}">&times;</button>` +
       `</span>`
     ).join("");
+  }
+
+  let _savingSubjectOrder = false;
+  async function saveSubjectOrderFromDom(initialSlugs) {
+    if (!els.subjectChipList || _savingSubjectOrder) return;
+    const newSlugs = Array.from(els.subjectChipList.querySelectorAll(".lb-subject-chip"))
+      .map((el) => el.dataset.sSlug)
+      .filter(Boolean);
+    if (!newSlugs.length) return;
+    const unchanged = newSlugs.length === initialSlugs.length && newSlugs.every((s, i) => s === initialSlugs[i]);
+    if (unchanged) return;
+
+    // Cập nhật ngay trên bộ nhớ & các ô chọn để giao diện mượt tức thì
+    const bySlug = new Map(allSubjects.map((s) => [s.slug, s]));
+    const reordered = [];
+    newSlugs.forEach((sl, i) => {
+      const item = bySlug.get(sl);
+      if (item) reordered.push(Object.assign({}, item, { sort_order: i + 1 }));
+    });
+    if (reordered.length === allSubjects.length) {
+      allSubjects = reordered;
+      syncSubjectControls();
+    }
+
+    _savingSubjectOrder = true;
+    try {
+      await API.apiRequest("/api/super/subjects/reorder", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ slugs: newSlugs }),
+      });
+      setBanner("Đã lưu thứ tự môn học mới.", "ok");
+    } catch (err) {
+      setBanner(err.message || "Không thể lưu thứ tự môn học.", "err");
+      loadSuperPanel();
+    } finally {
+      _savingSubjectOrder = false;
+    }
+  }
+
+  // Kéo thả sắp xếp chip môn học (chuột PC giữ kéo bất kỳ đâu trên chip; điện thoại kéo nút ⋮⋮ hoặc giữ nhẹ 220ms)
+  function initSubjectChipDrag() {
+    const container = els.subjectChipList;
+    if (!container || container.dataset.dragReady === "1") return;
+    container.dataset.dragReady = "1";
+
+    let dragState = null;
+
+    function placeGhost(x, y) {
+      if (!dragState || !dragState.ghost) return;
+      const gx = Math.round(x - dragState.offsetX);
+      const gy = Math.round(y - dragState.offsetY);
+      dragState.ghost.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
+    }
+
+    function reorderUnderPointer(clientX, clientY) {
+      if (!dragState || !dragState.chip) return;
+      const dragging = dragState.chip;
+      const chips = Array.from(container.querySelectorAll(".lb-subject-chip"));
+      if (chips.length < 2) return;
+
+      let target = null;
+      let insertAfter = false;
+
+      // 1. Ưu tiên chip đang nằm trực tiếp dưới con trỏ
+      for (let i = 0; i < chips.length; i++) {
+        const el = chips[i];
+        if (el === dragging) continue;
+        const r = el.getBoundingClientRect();
+        if (clientX >= r.left - 4 && clientX <= r.right + 4 && clientY >= r.top - 4 && clientY <= r.bottom + 4) {
+          target = el;
+          insertAfter = clientX > (r.left + r.width / 2);
+          break;
+        }
+      }
+
+      // 2. Nếu trỏ ra khoảng trống đầu/cuối cùng hàng ngang
+      if (!target) {
+        let bestDist = Infinity;
+        for (let i = 0; i < chips.length; i++) {
+          const el = chips[i];
+          if (el === dragging) continue;
+          const r = el.getBoundingClientRect();
+          if (clientY >= r.top - 8 && clientY <= r.bottom + 8) {
+            const cx = r.left + r.width / 2;
+            const d = Math.abs(clientX - cx);
+            if (d < bestDist) {
+              bestDist = d;
+              target = el;
+              insertAfter = clientX > cx;
+            }
+          }
+        }
+      }
+
+      if (!target) return;
+      const refNode = insertAfter ? target.nextSibling : target;
+      if (refNode !== dragging && target !== dragging) {
+        if (refNode) container.insertBefore(dragging, refNode);
+        else container.appendChild(dragging);
+        refreshSubjectOrderNumbers();
+      }
+    }
+
+    function beginDrag(ev) {
+      if (!dragState || dragState.active) return;
+      const chip = dragState.chip;
+      const rect = chip.getBoundingClientRect();
+      dragState.active = true;
+      dragState.offsetX = ev.clientX - rect.left;
+      dragState.offsetY = ev.clientY - rect.top;
+
+      const ghost = chip.cloneNode(true);
+      ghost.classList.add("lb-subject-ghost");
+      ghost.style.width = `${Math.ceil(rect.width)}px`;
+      document.body.appendChild(ghost);
+      dragState.ghost = ghost;
+
+      chip.classList.add("is-dragging");
+      container.classList.add("is-sorting");
+      placeGhost(ev.clientX, ev.clientY);
+    }
+
+    function onMove(ev) {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      const dx = ev.clientX - dragState.startX;
+      const dy = ev.clientY - dragState.startY;
+      const dist = Math.hypot(dx, dy);
+
+      if (!dragState.active) {
+        if (dragState.isTouchHold) {
+          if (dist > 8) {
+            cleanup(false);
+          }
+          return;
+        }
+        if (dist < 4) return;
+        beginDrag(ev);
+      }
+
+      if (ev.cancelable) ev.preventDefault();
+      placeGhost(ev.clientX, ev.clientY);
+      reorderUnderPointer(ev.clientX, ev.clientY);
+    }
+
+    function cleanup(shouldSave) {
+      if (!dragState) return;
+      const st = dragState;
+      dragState = null;
+      if (st.holdTimer) clearTimeout(st.holdTimer);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onCancel);
+      if (st.ghost && st.ghost.parentNode) st.ghost.parentNode.removeChild(st.ghost);
+      if (st.chip) st.chip.classList.remove("is-dragging");
+      container.classList.remove("is-sorting");
+      refreshSubjectOrderNumbers();
+      if (shouldSave && st.active) {
+        saveSubjectOrderFromDom(st.initialSlugs);
+      }
+    }
+
+    function onEnd(ev) {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      cleanup(true);
+    }
+
+    function onCancel(ev) {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      cleanup(false);
+    }
+
+    container.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 && ev.pointerType === "mouse") return;
+      if (ev.target.closest("button")) return;
+      const chip = ev.target.closest(".lb-subject-chip");
+      if (!chip || !container.contains(chip)) return;
+
+      const isGrip = Boolean(ev.target.closest(".lb-subject-grip"));
+      const isMouse = ev.pointerType === "mouse";
+      if (!isMouse && !isGrip && ev.pointerType !== "touch" && ev.pointerType !== "pen") return;
+
+      const initialSlugs = Array.from(container.querySelectorAll(".lb-subject-chip"))
+        .map((el) => el.dataset.sSlug)
+        .filter(Boolean);
+      if (initialSlugs.length < 2) return;
+
+      if (isMouse || isGrip) {
+        if (ev.cancelable) ev.preventDefault();
+      }
+
+      dragState = {
+        pointerId: ev.pointerId,
+        chip,
+        ghost: null,
+        active: false,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offsetX: 0,
+        offsetY: 0,
+        initialSlugs,
+        isTouchHold: !isMouse && !isGrip,
+        holdTimer: null,
+      };
+
+      if (dragState.isTouchHold) {
+        const snapEv = { clientX: ev.clientX, clientY: ev.clientY };
+        dragState.holdTimer = setTimeout(() => {
+          if (dragState && !dragState.active) {
+            beginDrag(snapEv);
+          }
+        }, 220);
+      }
+
+      window.addEventListener("pointermove", onMove, { passive: false });
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onCancel);
+    });
   }
 
   async function createSubject() {
@@ -1487,6 +1713,7 @@
   els.btnSuperRefresh.addEventListener("click", loadSuperPanel);
   els.btnSuperBackup.addEventListener("click", downloadBackup);
   if (els.btnCreateSubject) els.btnCreateSubject.addEventListener("click", createSubject);
+  initSubjectChipDrag();
   if (els.sNewName) els.sNewName.addEventListener("keydown", (e) => { if (e.key === "Enter") createSubject(); });
   els.btnCreateTeacher.addEventListener("click", createTeacher);
 
@@ -1515,20 +1742,6 @@
       els.examEditModal.classList.remove("hidden");
       syncBodyModalLock();
       els.editExamTitle.focus();
-      return;
-    }
-    const sMove = ev.target.closest("[data-s-move]");
-    if (sMove) {
-      const slug = sMove.dataset.sSlug;
-      const dir = sMove.dataset.sMove;
-      try {
-        await API.apiRequest(`/api/super/subjects/${encodeURIComponent(slug)}`, {
-          method: "PATCH",
-          headers: authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ move: dir }),
-        });
-        loadSuperPanel();
-      } catch (err) { setBanner(err.message, "err"); }
       return;
     }
     const sEdit = ev.target.closest("[data-s-edit]");

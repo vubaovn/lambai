@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d33)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d37)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d33";
+const APP_VERSION = "v1.0-b1-d37";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
@@ -623,6 +623,48 @@ export async function onRequest(context) {
         await env.DB.prepare("INSERT INTO subjects (slug, name, sort_order, created_at) VALUES (?, ?, ?, ?)")
           .bind(slug, name, nextOrd, now).run();
         return jsonResp({ status: "created", slug, name, sort_order: nextOrd, created_at: now });
+      }
+
+      // POST /api/super/subjects/reorder — bulk drag-and-drop reorder in one request (Super Admin ONLY)
+      if (method === "POST" && segments.length === 3 && segments[1] === "subjects" && segments[2] === "reorder") {
+        const body = await request.json().catch(() => ({}));
+        const reqSlugs = Array.isArray(body.slugs)
+          ? body.slugs.map((s) => String(s || "").trim().toLowerCase()).filter(Boolean)
+          : [];
+        if (!reqSlugs.length) return errResp("Danh sách thứ tự môn học không hợp lệ.", 400);
+
+        const { results: allRows } = await env.DB.prepare(
+          "SELECT slug FROM subjects ORDER BY sort_order ASC, name COLLATE NOCASE ASC"
+        ).all();
+        const existingSlugs = (allRows || []).map((r) => r.slug);
+        const existingSet = new Set(existingSlugs);
+
+        const ordered = [];
+        const seen = new Set();
+        for (const s of reqSlugs) {
+          if (existingSet.has(s) && !seen.has(s)) {
+            seen.add(s);
+            ordered.push(s);
+          }
+        }
+        for (const s of existingSlugs) {
+          if (!seen.has(s)) {
+            seen.add(s);
+            ordered.push(s);
+          }
+        }
+
+        const stmts = ordered.map((slug, idx) =>
+          env.DB.prepare("UPDATE subjects SET sort_order = ? WHERE slug = ?").bind(idx + 1, slug)
+        );
+        if (stmts.length) {
+          if (typeof env.DB.batch === "function") {
+            await env.DB.batch(stmts);
+          } else {
+            for (const st of stmts) await st.run();
+          }
+        }
+        return jsonResp({ status: "reordered", slugs: ordered });
       }
 
       // PATCH /api/super/subjects/:slug — reorder (move: up/down) OR rename & sync exams/teachers (Super Admin ONLY)

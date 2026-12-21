@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d36");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d38");
   API.initEcoNav();
 
   const els = {
@@ -29,6 +29,7 @@
     examSheetAside: document.getElementById("examSheetAside"),
     btnMobileJumpSheet: document.getElementById("btnMobileJumpSheet"),
     btnMobileSubmitExam: document.getElementById("btnMobileSubmitExam"),
+    mobileBubbleDrawer: document.getElementById("mobileBubbleDrawer"),
     bubbleGrid: document.getElementById("bubbleGrid"),
     btnSubmitExam: document.getElementById("btnSubmitExam"),
     btnCopyLookup: document.getElementById("btnCopyLookup"),
@@ -56,9 +57,21 @@
     els.banner.textContent = msg;
   }
 
+  function setMobileBubbleDrawer(isOpen) {
+    if (!els.mobileBubbleDrawer) return;
+    els.mobileBubbleDrawer.classList.toggle("hidden", !isOpen);
+    if (els.btnMobileJumpSheet) {
+      els.btnMobileJumpSheet.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      els.btnMobileJumpSheet.classList.toggle("lb-btn-primary", isOpen);
+    }
+  }
+
   function showOnly(viewEl) {
     [els.viewHome, els.viewIntro, els.viewExam, els.viewResult].forEach((v) => v.classList.add("hidden"));
     viewEl.classList.remove("hidden");
+    const inExam = viewEl === els.viewExam;
+    document.body.classList.toggle("lb-exam-active", inExam);
+    if (!inExam) setMobileBubbleDrawer(false);
   }
 
   function draftKey(code) {
@@ -114,6 +127,10 @@
       if (ok) done += 1;
       const b = els.bubbleGrid.querySelector(`[data-jump="${q.id}"]`);
       if (b) b.classList.toggle("done", ok);
+      if (els.mobileBubbleDrawer) {
+        const mb = els.mobileBubbleDrawer.querySelector(`[data-jump="${q.id}"]`);
+        if (mb) mb.classList.toggle("done", ok);
+      }
     }
     const progTxt = `${done}/${qs.length}`;
     els.progressCount.textContent = progTxt;
@@ -205,6 +222,9 @@
       bHtml += `<button type="button" class="lb-bubble" data-jump="${q.id}">P${q.part}.${dispNums[i]}</button>`;
     }
     els.bubbleGrid.innerHTML = bHtml;
+    if (els.mobileBubbleDrawer) {
+      els.mobileBubbleDrawer.innerHTML = `<div class="lb-bubble-grid">${bHtml}</div>`;
+    }
     updateProgress();
     renderMathSafe(els.questionsContainer);
   }
@@ -535,9 +555,28 @@
   if (els.btnMobileSubmitExam) els.btnMobileSubmitExam.addEventListener("click", () => submitExam(false));
   if (els.btnMobileJumpSheet) {
     els.btnMobileJumpSheet.addEventListener("click", () => {
-      if (els.examSheetAside) els.examSheetAside.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!els.mobileBubbleDrawer) {
+        if (els.examSheetAside) els.examSheetAside.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      const willOpen = els.mobileBubbleDrawer.classList.contains("hidden");
+      setMobileBubbleDrawer(willOpen);
     });
   }
+  if (els.mobileBubbleDrawer) {
+    els.mobileBubbleDrawer.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-jump]");
+      if (!b) return;
+      setMobileBubbleDrawer(false);
+      const target = document.getElementById(`q_${b.dataset.jump}`);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && els.mobileBubbleDrawer && !els.mobileBubbleDrawer.classList.contains("hidden")) {
+      setMobileBubbleDrawer(false);
+    }
+  });
   function exitResultView() {
     const params = new URLSearchParams(location.search);
     if (params.get("gv") === "1") {
