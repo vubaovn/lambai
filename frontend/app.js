@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d32");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d33");
   API.initEcoNav();
 
   const els = {
@@ -70,6 +70,7 @@
     try {
       localStorage.setItem(draftKey(currentExam.code), JSON.stringify({
         answers,
+        qOrder: (currentExam.questions || []).map((q) => q.id),
         stuName: els.stuName.value,
         stuClass: els.stuClass.value,
         stuSbd: els.stuSbd.value,
@@ -119,21 +120,48 @@
     if (els.mobileProgressCount) els.mobileProgressCount.textContent = progTxt;
   }
 
+  function shuffleInPlace(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  function applyExamQuestionOrder(exam, savedOrder) {
+    const orig = exam.questions || [];
+    if (!exam.shuffle_questions || orig.length <= 1) return orig;
+    const byId = new Map(orig.map((q) => [q.id, q]));
+    if (Array.isArray(savedOrder) && savedOrder.length === orig.length && savedOrder.every((id) => byId.has(id))) {
+      return savedOrder.map((id) => byId.get(id));
+    }
+    const p1 = shuffleInPlace(orig.filter((q) => q.part === 1));
+    const p2 = shuffleInPlace(orig.filter((q) => q.part === 2));
+    const p3 = shuffleInPlace(orig.filter((q) => q.part === 3));
+    const rest = orig.filter((q) => q.part !== 1 && q.part !== 2 && q.part !== 3);
+    return p1.concat(p2, p3, rest);
+  }
+
   function renderExamBody() {
     const qs = currentExam.questions || [];
     const pMeta = currentExam.parts_meta || {};
     let html = "";
     let lastPart = 0;
+    const partCounters = { 1: 0, 2: 0, 3: 0 };
+    const dispNums = [];
 
     for (let i = 0; i < qs.length; i++) {
       const q = qs[i];
+      partCounters[q.part] = (partCounters[q.part] || 0) + 1;
+      const dNum = currentExam.shuffle_questions ? partCounters[q.part] : q.number;
+      dispNums.push(dNum);
       if (q.part !== lastPart) {
         lastPart = q.part;
         const label = pMeta[String(q.part)] || `PHẦN ${q.part === 1 ? "I" : q.part === 2 ? "II" : "III"}`;
         html += `<div class="lb-part-header">${escapeHtml(label)}</div>`;
       }
       html += `<article class="lb-q-item" id="q_${q.id}" data-qid="${q.id}" data-part="${q.part}">`;
-      html += `<div class="lb-q-stem"><span class="lb-q-num">Câu ${q.number}.</span> ${q.stem_html}</div>`;
+      html += `<div class="lb-q-stem"><span class="lb-q-num">Câu ${dNum}.</span> ${q.stem_html}</div>`;
 
       if (q.part === 1) {
         const chosen = answers.part1[q.id] || "";
@@ -174,7 +202,7 @@
     let bHtml = "";
     for (let i = 0; i < qs.length; i++) {
       const q = qs[i];
-      bHtml += `<button type="button" class="lb-bubble" data-jump="${q.id}">P${q.part}.${q.number}</button>`;
+      bHtml += `<button type="button" class="lb-bubble" data-jump="${q.id}">P${q.part}.${dispNums[i]}</button>`;
     }
     els.bubbleGrid.innerHTML = bHtml;
     updateProgress();
@@ -192,6 +220,13 @@
   function startTimer(minutes) {
     clearInterval(timerId);
     remainingSec = Math.max(60, (minutes || 60) * 60);
+    if (currentExam && currentExam.close_at) {
+      const closeMs = Date.parse(currentExam.close_at);
+      if (!Number.isNaN(closeMs)) {
+        const secLeft = Math.floor((closeMs - Date.now()) / 1000);
+        if (secLeft > 0 && secLeft < remainingSec) remainingSec = Math.max(15, secLeft);
+      }
+    }
     startTs = Date.now();
     const tick = () => {
       const m = Math.floor(remainingSec / 60);
@@ -264,7 +299,7 @@
     let sumHtml = `<div class="lb-score-wrap">`;
     sumHtml += `<h3 style="margin-top:0;">${escapeHtml(res.exam_title)}</h3>`;
     sumHtml += `<div class="lb-row lb-score-meta">` +
-      (res.exam_subject ? `<span class="lb-subj-tag">${escapeHtml(res.exam_subject)}</span>` : "") +
+      (res.exam_subject ? `<span class="lb-subj-tag">${escapeHtml(res.exam_subject)}</span>` : "") + (res.exam_grade ? `<span class="lb-mini-tag">Khối ${escapeHtml(res.exam_grade)}</span>` : "") +
       `<span><strong>Học sinh:</strong> ${escapeHtml(res.student_name)}</span>` +
       (res.student_class ? `<span><strong>Lớp:</strong> ${escapeHtml(res.student_class)}</span>` : "") +
       (res.student_sbd ? `<span><strong>SBD:</strong> ${escapeHtml(res.student_sbd)}</span>` : "") +
@@ -574,13 +609,17 @@
       setBanner("", "info");
       els.introTitle.textContent = currentExam.title;
       const qs = currentExam.questions || [];
-      els.introMeta.innerHTML = (currentExam.subject ? `<span class="lb-subj-tag">${escapeHtml(currentExam.subject)}</span>` : "") +
+      els.introMeta.innerHTML =
+        (currentExam.subject ? `<span class="lb-subj-tag">${escapeHtml(currentExam.subject)}</span>` : "") +
+        (currentExam.grade ? `<span class="lb-mini-tag">Khối ${escapeHtml(currentExam.grade)}</span>` : "") +
         `<span>Mã đề: <strong>${escapeHtml(currentExam.code)}</strong></span>` +
         `<span>· Thời gian: <strong>${currentExam.duration_min} phút</strong></span>` +
         `<span>· Số câu: <strong>${qs.length} câu</strong></span>` +
-        `<span>· Thang điểm: <strong>${currentExam.scoring.max_score}</strong></span>`;
+        `<span>· Thang điểm: <strong>${currentExam.scoring.max_score}</strong></span>` +
+        (Number(currentExam.max_attempts) === 1 ? `<span class="lb-mini-tag lb-mini-warn">Chỉ nộp 1 lần</span>` : "");
 
       const draft = loadDraft(currentExam.code);
+      currentExam.questions = applyExamQuestionOrder(currentExam, draft && draft.qOrder);
       if (draft && draft.answers) {
         answers = draft.answers;
         if (draft.stuName) els.stuName.value = draft.stuName;

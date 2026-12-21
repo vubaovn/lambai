@@ -652,7 +652,6 @@ main#top .vb-card h3 {
   font-weight: 800;
   white-space: nowrap;
 }
-.lb-exam-subj-row { margin-top: 4px; }
 .lb-subj-inline {
   padding: 2px 6px;
   font-family: inherit;
@@ -666,6 +665,84 @@ main#top .vb-card h3 {
   cursor: pointer;
 }
 .lb-subj-inline:focus { outline: none; border-color: var(--lb-primary); }
+
+.lb-grid-title-meta { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.85fr); gap: 10px; }
+.lb-modal-sm { max-width: 520px; }
+.lb-form-stack { display: flex; flex-direction: column; gap: 10px; }
+.lb-exam-opts-box {
+  background: #ffffff;
+  border: 1px solid var(--vb-border-inner, #e5dcd0);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.lb-opts-checks { gap: 8px 14px; margin-bottom: 8px; }
+.lb-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lb-text);
+  cursor: pointer;
+}
+.lb-check-pill input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lb-primary); cursor: pointer; flex-shrink: 0; }
+.lb-schedule-grid { margin-top: 4px; }
+.lb-filter-bar { gap: 6px; flex-wrap: wrap; }
+.lb-search-compact { width: 175px; padding: 5px 9px; font-size: 12.5px; }
+.lb-exam-title-line { display: flex; align-items: flex-start; gap: 6px; }
+.lb-inline-edit-btn {
+  border: 1px solid var(--vb-border-inner, #e5dcd0);
+  background: #ffffff;
+  color: var(--lb-muted);
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.lb-inline-edit-btn:hover { color: var(--lb-primary); border-color: var(--lb-primary); background: var(--vb-purple-soft, #ede9fe); }
+.lb-exam-subj-row { margin-top: 4px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.lb-mini-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  white-space: nowrap;
+}
+.lb-mini-warn { background: var(--lb-warn-bg); color: var(--lb-warn); border-color: #fcd34d; }
+.lb-mini-teal { background: #ccfbf1; color: #0f766e; border-color: #99f6e4; }
+.lb-res-stats { margin-bottom: 10px; }
+.lb-stat-lbl { font-size: 11.5px; font-weight: 700; color: var(--lb-muted); }
+.lb-stat-val { font-size: 20px; font-weight: 800; color: var(--lb-text); margin-top: 2px; }
+.lb-res-toolbar { margin-bottom: 10px; gap: 8px; }
+.lb-res-filter-info { font-size: 12.5px; color: var(--lb-muted); font-weight: 600; }
+.lb-subject-ord { font-size: 11.5px; font-weight: 800; color: var(--lb-muted); }
+.lb-subject-move {
+  border: none;
+  background: transparent;
+  color: var(--lb-muted);
+  min-width: 22px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 10.5px;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.lb-subject-move:hover { color: var(--lb-primary); background: var(--vb-purple-soft, #ede9fe); }
 
 /* === TỐI ƯU TOÀN DIỆN LỀ & ĐỆM 3PX TRÊN DI ĐỘNG (<= 768PX) === */
 @media (max-width: 768px) {
@@ -697,7 +774,14 @@ main#top .vb-card h3 {
   #viewLogin { margin: 6px auto !important; }
 
   /* Lưới & khoảng cách nút/ô nhập (chống tự zoom iOS Safari bằng 16px cho input chính, nút dài tự xuống dòng) */
-  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4, .lb-grid-title-subj { grid-template-columns: 1fr; gap: 5px; }
+  .lb-opts-p1, .lb-grid-2, .lb-grid-3, .lb-grid-4, .lb-grid-title-subj, .lb-grid-title-meta { grid-template-columns: 1fr; gap: 5px; }
+  #resStatsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px !important; }
+  .lb-stat-val { font-size: 17px; }
+  .lb-exam-opts-box { padding: 7px 5px; margin-bottom: 8px; }
+  .lb-search-compact { width: 100%; flex: 1 1 100%; font-size: 16px; }
+  .lb-filter-bar { width: 100%; }
+  .lb-filter-bar .lb-select-compact { flex: 1 1 120px; max-width: none; }
+  .lb-modal-sm { height: auto !important; max-height: 100%; margin: auto; }
   .lb-scoring-card .lb-grid-2,
   .lb-scoring-card .lb-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   .lb-p2-count-wrap { max-width: 100%; }

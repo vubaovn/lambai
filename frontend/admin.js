@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d32");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d33");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -18,6 +18,7 @@
   let allSubjects = [];
   let teacherDefaultSubject = "";
   let cachedExams = [];
+  let editingExamCode = "";
 
   const els = {
     banner: document.getElementById("adminBanner"),
@@ -31,6 +32,7 @@
     inputUser: document.getElementById("inputUser"),
     inputPass: document.getElementById("inputPass"),
     btnLogin: document.getElementById("btnLogin"),
+    btnChangePass: document.getElementById("btnChangePass"),
     btnLogout: document.getElementById("btnLogout"),
     userRoleBadge: document.getElementById("userRoleBadge"),
     storageBadge: document.getElementById("storageBadge"),
@@ -62,9 +64,14 @@
     parsedSummary: document.getElementById("parsedSummary"),
     cfgTitle: document.getElementById("cfgTitle"),
     cfgSubject: document.getElementById("cfgSubject"),
+    cfgGrade: document.getElementById("cfgGrade"),
     cfgCode: document.getElementById("cfgCode"),
     cfgDuration: document.getElementById("cfgDuration"),
     cfgResultMode: document.getElementById("cfgResultMode"),
+    cfgMaxAttempts: document.getElementById("cfgMaxAttempts"),
+    cfgShuffleQ: document.getElementById("cfgShuffleQ"),
+    cfgOpenAt: document.getElementById("cfgOpenAt"),
+    cfgCloseAt: document.getElementById("cfgCloseAt"),
     cfgN1: document.getElementById("cfgN1"),
     cfgN2: document.getElementById("cfgN2"),
     cfgN3: document.getElementById("cfgN3"),
@@ -81,12 +88,18 @@
     keyPreviewBox: document.getElementById("keyPreviewBox"),
     btnPublishExam: document.getElementById("btnPublishExam"),
     publishedLinkBox: document.getElementById("publishedLinkBox"),
+    filterExamSearch: document.getElementById("filterExamSearch"),
+    filterExamGrade: document.getElementById("filterExamGrade"),
     filterExamSubject: document.getElementById("filterExamSubject"),
     btnRefreshExams: document.getElementById("btnRefreshExams"),
     thOwnerCol: document.getElementById("thOwnerCol"),
     examListBody: document.getElementById("examListBody"),
     resultsPanel: document.getElementById("resultsPanel"),
     resExamTitle: document.getElementById("resExamTitle"),
+    resStatsGrid: document.getElementById("resStatsGrid"),
+    filterResultClass: document.getElementById("filterResultClass"),
+    sortResultBy: document.getElementById("sortResultBy"),
+    resFilterInfo: document.getElementById("resFilterInfo"),
     btnExportXlsx: document.getElementById("btnExportXlsx"),
     btnPrintAll: document.getElementById("btnPrintAll"),
     submissionsBody: document.getElementById("submissionsBody"),
@@ -100,6 +113,27 @@
     btnCloseModal: document.getElementById("btnCloseModal"),
     btnCloseModalBottom: document.getElementById("btnCloseModalBottom"),
     btnModalScrollTop: document.getElementById("btnModalScrollTop"),
+    passModal: document.getElementById("passModal"),
+    pwOld: document.getElementById("pwOld"),
+    pwNew: document.getElementById("pwNew"),
+    pwConfirm: document.getElementById("pwConfirm"),
+    pwMsg: document.getElementById("pwMsg"),
+    btnClosePassModal: document.getElementById("btnClosePassModal"),
+    btnCancelPassModal: document.getElementById("btnCancelPassModal"),
+    btnSavePassModal: document.getElementById("btnSavePassModal"),
+    examEditModal: document.getElementById("examEditModal"),
+    editExamTitle: document.getElementById("editExamTitle"),
+    editExamSubject: document.getElementById("editExamSubject"),
+    editExamGrade: document.getElementById("editExamGrade"),
+    editExamMaxAttempts: document.getElementById("editExamMaxAttempts"),
+    editExamShuffleQ: document.getElementById("editExamShuffleQ"),
+    editExamOpenAt: document.getElementById("editExamOpenAt"),
+    editExamCloseAt: document.getElementById("editExamCloseAt"),
+    editExamMsg: document.getElementById("editExamMsg"),
+    btnCloseExamEdit: document.getElementById("btnCloseExamEdit"),
+    btnCancelExamEdit: document.getElementById("btnCancelExamEdit"),
+    btnClearExamSchedule: document.getElementById("btnClearExamSchedule"),
+    btnSaveExamEdit: document.getElementById("btnSaveExamEdit"),
   };
 
   function setBanner(msg, type) {
@@ -126,9 +160,39 @@
   function applyRoleUI() {
     const isSuper = authRole === "super";
     els.tabBtnSuper.classList.toggle("hidden", !isSuper);
+    if (els.btnChangePass) els.btnChangePass.classList.toggle("hidden", isSuper);
     if (els.storageBadge) els.storageBadge.classList.toggle("hidden", !isSuper);
     if (els.thOwnerCol) els.thOwnerCol.classList.toggle("hidden", !isSuper);
     els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `Giáo viên: ${authUser}`;
+  }
+
+  function syncBodyModalLock() {
+    const anyOpen = [els.subModal, els.passModal, els.examEditModal].some((m) => m && !m.classList.contains("hidden"));
+    document.body.classList.toggle("lb-modal-open", anyOpen);
+  }
+
+  function localInputToIso(val) {
+    const s = String(val || "").trim();
+    if (!s) return "";
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toISOString().replace(/\.\d{3}Z$/, "Z");
+  }
+
+  function isoToLocalInput(isoStr) {
+    const ms = Date.parse(isoStr || "");
+    if (Number.isNaN(ms)) return "";
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fmtShortSched(isoStr) {
+    const ms = Date.parse(isoStr || "");
+    if (Number.isNaN(ms)) return "";
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function findBestSubjectMatch(rawText) {
@@ -161,6 +225,12 @@
         allFilterNames.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("") +
         `<option value="__none__">Chưa gắn môn</option>`;
       if (prevF) els.filterExamSubject.value = prevF;
+    }
+    if (els.editExamSubject) {
+      const prevE = els.editExamSubject.value;
+      els.editExamSubject.innerHTML = `<option value="">— Chọn môn học —</option>` +
+        names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      if (prevE) els.editExamSubject.value = prevE;
     }
     if (els.subjectDatalist) {
       els.subjectDatalist.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
@@ -342,6 +412,10 @@
       const autoSubj = (matchedFromTitle && matchedFromTitle.name) || findBestSubjectMatch(teacherDefaultSubject);
       if (autoSubj) els.cfgSubject.value = autoSubj;
     }
+    if (els.cfgGrade && !els.cfgGrade.value) {
+      const gm = String(parsedExam.title || "").match(/(?:khối|lớp|toán|văn|anh|lí|lý|hóa|sử|địa|sinh|tin)\s*(10|11|12)\b/i);
+      if (gm) els.cfgGrade.value = gm[1];
+    }
     els.cfgN1.value = c.part1;
     els.cfgN2.value = c.part2;
     els.cfgN3.value = c.part3;
@@ -409,6 +483,11 @@
           code: els.cfgCode.value.trim() || null,
           title: els.cfgTitle.value.trim() || parsedExam.title,
           subject: els.cfgSubject ? els.cfgSubject.value.trim() : "",
+          grade: els.cfgGrade ? els.cfgGrade.value.trim() : "",
+          max_attempts: (els.cfgMaxAttempts && els.cfgMaxAttempts.checked) ? 1 : 0,
+          shuffle_questions: Boolean(els.cfgShuffleQ && els.cfgShuffleQ.checked),
+          open_at: els.cfgOpenAt ? localInputToIso(els.cfgOpenAt.value) : "",
+          close_at: els.cfgCloseAt ? localInputToIso(els.cfgCloseAt.value) : "",
           duration_min: parseInt(els.cfgDuration.value, 10) || 60,
           result_mode: els.cfgResultMode.value,
           scoring,
@@ -454,15 +533,23 @@
 
   function renderExamList(exams) {
     const isSuper = authRole === "super";
-    const filterVal = els.filterExamSubject ? els.filterExamSubject.value : "";
+    const filterSubj = els.filterExamSubject ? els.filterExamSubject.value : "";
+    const filterGrade = els.filterExamGrade ? els.filterExamGrade.value : "";
+    const qText = (els.filterExamSearch ? els.filterExamSearch.value : "").trim().toLowerCase();
     const list = (exams || []).filter((ex) => {
-      if (!filterVal) return true;
-      if (filterVal === "__none__") return !ex.subject;
-      return (ex.subject || "") === filterVal;
+      if (filterSubj === "__none__" && ex.subject) return false;
+      if (filterSubj && filterSubj !== "__none__" && (ex.subject || "") !== filterSubj) return false;
+      if (filterGrade && (ex.grade || "") !== filterGrade) return false;
+      if (qText) {
+        const hay = `${ex.code || ""} ${ex.title || ""} ${ex.subject || ""} ${ex.grade || ""} ${ex.owner_id || ""}`.toLowerCase();
+        if (!hay.includes(qText)) return false;
+      }
+      return true;
     });
     if (!list.length) {
-      const emptyMsg = filterVal
-        ? "Không có đề nào thuộc bộ lọc môn học đang chọn."
+      const hasFilter = Boolean(filterSubj || filterGrade || qText);
+      const emptyMsg = hasFilter
+        ? "Không có đề nào khớp bộ lọc / từ khóa đang chọn."
         : "Chưa có đề nào. Hãy chuyển sang mục 1 để tải đề thi Word lên.";
       els.examListBody.innerHTML = `<tr><td colspan="${isSuper ? 8 : 7}" style="color:var(--lb-muted);">${emptyMsg}</td></tr>`;
       return;
@@ -476,13 +563,24 @@
         : `<span class="lb-badge lb-badge-err">Đã khóa</span>`;
       const curSubj = ex.subject || "";
       const optsList = curSubj && !subjNames.includes(curSubj) ? [curSubj].concat(subjNames) : subjNames;
-      const subjSelectHtml = `<div class="lb-exam-subj-row"><select class="lb-subj-inline" data-subj-code="${escapeHtml(ex.code)}" title="Chọn hoặc đổi môn học">` +
+      const flags = [];
+      if (ex.grade) flags.push(`<span class="lb-mini-tag">Khối ${escapeHtml(ex.grade)}</span>`);
+      if (Number(ex.max_attempts) === 1) flags.push(`<span class="lb-mini-tag lb-mini-warn">1 lần</span>`);
+      if (ex.shuffle_questions) flags.push(`<span class="lb-mini-tag lb-mini-teal">Đảo câu</span>`);
+      if (ex.open_at || ex.close_at) {
+        const scTxt = `${ex.open_at ? fmtShortSched(ex.open_at) : "..."} → ${ex.close_at ? fmtShortSched(ex.close_at) : "..."}`;
+        flags.push(`<span class="lb-mini-tag" title="Lịch mở/đóng đề"><i class="fas fa-clock"></i> ${escapeHtml(scTxt)}</span>`);
+      }
+      const subjSelectHtml = `<div class="lb-exam-subj-row">` +
+        `<select class="lb-subj-inline" data-subj-code="${escapeHtml(ex.code)}" title="Chọn hoặc đổi môn học">` +
         `<option value="">— Chưa chọn môn —</option>` +
         optsList.map((n) => `<option value="${escapeHtml(n)}"${n === curSubj ? " selected" : ""}>${escapeHtml(n)}</option>`).join("") +
-        `</select></div>`;
+        `</select>` +
+        flags.join("") +
+        `</div>`;
       return `<tr>` +
         `<td><strong>${escapeHtml(ex.code)}</strong></td>` +
-        `<td><div><strong>${escapeHtml(ex.title)}</strong></div>${subjSelectHtml}</td>` +
+        `<td><div class="lb-exam-title-line"><strong>${escapeHtml(ex.title)}</strong><button type="button" class="lb-inline-edit-btn" data-edit-exam="${escapeHtml(ex.code)}" title="Sửa tên, khối, môn, lịch mở/đóng"><i class="fas fa-pen"></i></button></div>${subjSelectHtml}</td>` +
         (isSuper ? `<td>${escapeHtml(ex.owner_id || "admin")}</td>` : "") +
         `<td><div class="lb-dur-group">` +
           `<input type="number" min="1" max="360" value="${ex.duration_min || 60}" class="lb-input lb-dur-input" data-dur-input="${escapeHtml(ex.code)}" title="Thời gian làm bài (phút)">` +
@@ -549,15 +647,70 @@
     return `${s}s`;
   }
 
-  function renderResultsPanel() {
-    const { exam, submissions, question_stats } = activeResults;
-    els.resultsPanel.classList.remove("hidden");
-    els.resExamTitle.textContent = `Kết quả: ${exam.subject ? "[" + exam.subject + "] " : ""}${exam.title} (${submissions.length} bài nộp)`;
+  function getFilteredSortedSubmissions() {
+    if (!activeResults) return [];
+    const all = activeResults.submissions || [];
+    const clsVal = els.filterResultClass ? els.filterResultClass.value : "";
+    const sortVal = els.sortResultBy ? els.sortResultBy.value : "time_desc";
+    let arr = all.filter((s) => {
+      if (!clsVal) return true;
+      const sc = String(s.student_class || "").trim();
+      if (clsVal === "__none__") return !sc;
+      return sc.toLowerCase() === clsVal.toLowerCase();
+    });
+    if (sortVal === "score_desc") {
+      arr.sort((a, b) => (b.score_total - a.score_total) || String(a.student_name).localeCompare(String(b.student_name), "vi"));
+    } else if (sortVal === "score_asc") {
+      arr.sort((a, b) => (a.score_total - b.score_total) || String(a.student_name).localeCompare(String(b.student_name), "vi"));
+    } else if (sortVal === "name_asc") {
+      arr.sort((a, b) => String(a.student_name).localeCompare(String(b.student_name), "vi"));
+    } else if (sortVal === "class_asc") {
+      arr.sort((a, b) => String(a.student_class || "").localeCompare(String(b.student_class || ""), "vi") || String(a.student_name).localeCompare(String(b.student_name), "vi"));
+    }
+    return arr;
+  }
 
-    if (!submissions.length) {
-      els.submissionsBody.innerHTML = `<tr><td colspan="10" style="color:var(--lb-muted);">Chưa có học sinh nào nộp bài.</td></tr>`;
+  function renderFilteredSubmissionsAndStats() {
+    if (!activeResults) return;
+    const { exam, submissions: allSubs } = activeResults;
+    const filtered = getFilteredSortedSubmissions();
+    const maxS = Number((exam.scoring && exam.scoring.max_score) || 10);
+
+    if (els.resFilterInfo) {
+      els.resFilterInfo.textContent = filtered.length === allSubs.length
+        ? `Hiển thị ${filtered.length} bài nộp`
+        : `Đang lọc: ${filtered.length}/${allSubs.length} bài nộp`;
+    }
+
+    if (els.resStatsGrid) {
+      if (!filtered.length) {
+        els.resStatsGrid.innerHTML =
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐIỂM TRUNG BÌNH</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">CAO NHẤT</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">THẤP NHẤT</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐẠT ≥50% / ≥80%</div><div class="lb-stat-val">0 / 0</div></div>`;
+      } else {
+        const scores = filtered.map((s) => Number(s.score_total || 0));
+        const avg = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2);
+        const hi = Math.max(...scores);
+        const lo = Math.min(...scores);
+        const t50 = maxS * 0.5;
+        const t80 = maxS * 0.8;
+        const c50 = scores.filter((v) => v >= t50).length;
+        const c80 = scores.filter((v) => v >= t80).length;
+        const lbl50 = maxS === 10 ? "ĐẠT ≥5 / ≥8" : `ĐẠT ≥${t50} / ≥${t80}`;
+        els.resStatsGrid.innerHTML =
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐIỂM TRUNG BÌNH</div><div class="lb-stat-val" style="color:var(--lb-primary);">${avg}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">CAO NHẤT</div><div class="lb-stat-val" style="color:var(--lb-ok);">${hi}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">THẤP NHẤT</div><div class="lb-stat-val" style="color:var(--lb-err);">${lo}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">${lbl50}</div><div class="lb-stat-val" style="color:var(--lb-accent);">${c50} / ${c80}</div></div>`;
+      }
+    }
+
+    if (!filtered.length) {
+      els.submissionsBody.innerHTML = `<tr><td colspan="10" style="color:var(--lb-muted);">Không có bài nộp nào phù hợp.</td></tr>`;
     } else {
-      els.submissionsBody.innerHTML = submissions.map((s, idx) => {
+      els.submissionsBody.innerHTML = filtered.map((s, idx) => {
         const startText = formatDateTimeVN(getStartedIso(s.submitted_at, s.duration_sec));
         const endText = formatDateTimeVN(s.submitted_at);
         const durText = formatDurationVN(s.duration_sec);
@@ -580,6 +733,36 @@
         `</tr>`;
       }).join("");
     }
+  }
+
+  function renderResultsPanel() {
+    const { exam, submissions, question_stats } = activeResults;
+    els.resultsPanel.classList.remove("hidden");
+    const tagParts = [exam.subject, exam.grade ? `Khối ${exam.grade}` : ""].filter(Boolean);
+    els.resExamTitle.textContent = `Kết quả: ${tagParts.length ? "[" + tagParts.join(" · ") + "] " : ""}${exam.title} (${submissions.length} bài nộp)`;
+
+    if (els.filterResultClass) {
+      const prevC = els.filterResultClass.value;
+      const clsMap = new Map();
+      let hasEmpty = false;
+      for (const s of (submissions || [])) {
+        const c = String(s.student_class || "").trim();
+        if (!c) { hasEmpty = true; continue; }
+        const k = c.toLowerCase();
+        if (!clsMap.has(k)) clsMap.set(k, c);
+      }
+      const clsArr = Array.from(clsMap.values()).sort((a, b) => a.localeCompare(b, "vi"));
+      els.filterResultClass.innerHTML = `<option value="">Tất cả lớp (${submissions.length})</option>` +
+        clsArr.map((c) => `<option value="${escapeHtml(c)}">Lớp ${escapeHtml(c)}</option>`).join("") +
+        (hasEmpty ? `<option value="__none__">Chưa ghi lớp</option>` : "");
+      if (prevC && Array.from(els.filterResultClass.options).some((o) => o.value === prevC)) {
+        els.filterResultClass.value = prevC;
+      } else {
+        els.filterResultClass.value = "";
+      }
+    }
+
+    renderFilteredSubmissionsAndStats();
 
     els.qStatsBody.innerHTML = (question_stats || []).map((st) => {
       const cls = st.accuracy_pct >= 70 ? "lb-badge-ok" : st.accuracy_pct >= 40 ? "lb-badge-warn" : "lb-badge-err";
@@ -715,7 +898,7 @@
     els.subModalTitle.textContent = `Bài làm: ${sub.student_name} (${sub.score_total}/${activeResults.exam.scoring.max_score}đ)`;
     els.subModalBody.innerHTML = buildFullStudentReviewHtml(activeResults.exam, sub);
     els.subModal.classList.remove("hidden");
-    document.body.classList.add("lb-modal-open");
+    syncBodyModalLock();
     if (els.subModalBody) els.subModalBody.scrollTop = 0;
     API.renderMathIn(els.subModalBody);
     const chkModal = document.getElementById("chkOnlyWrongModal");
@@ -740,7 +923,13 @@
     const code = activeResults.exam.code;
     setBanner("Đang tải bảng điểm Excel...", "info");
     try {
-      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/export.csv`, {
+      const qs = new URLSearchParams();
+      const clsVal = els.filterResultClass ? els.filterResultClass.value : "";
+      const sortVal = els.sortResultBy ? els.sortResultBy.value : "time_desc";
+      if (clsVal) qs.set("class", clsVal);
+      if (sortVal) qs.set("sort", sortVal);
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/export.csv${suffix}`, {
         method: "GET",
         headers: authHeaders(),
         timeoutMs: 60000,
@@ -749,7 +938,8 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `ket_qua_${code}.csv`;
+      const clsSuffix = clsVal && clsVal !== "__none__" ? `_${clsVal.replace(/[^a-zA-Z0-9_-]/g, "")}` : "";
+      a.download = `ket_qua_${code}${clsSuffix}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       setBanner("", "info");
@@ -778,7 +968,16 @@
   els.btnExportXlsx.addEventListener("click", downloadExcel);
   function closeSubModal() {
     els.subModal.classList.add("hidden");
-    document.body.classList.remove("lb-modal-open");
+    syncBodyModalLock();
+  }
+  function closePassModal() {
+    if (els.passModal) els.passModal.classList.add("hidden");
+    syncBodyModalLock();
+  }
+  function closeExamEditModal() {
+    if (els.examEditModal) els.examEditModal.classList.add("hidden");
+    editingExamCode = "";
+    syncBodyModalLock();
   }
   function printSingleSub() {
     if (!activeResults || !activeModalSub) return;
@@ -797,12 +996,17 @@
     if (ev.target === els.subModal) closeSubModal();
   });
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && !els.subModal.classList.contains("hidden")) closeSubModal();
+    if (ev.key === "Escape") {
+      if (els.subModal && !els.subModal.classList.contains("hidden")) closeSubModal();
+      if (els.passModal && !els.passModal.classList.contains("hidden")) closePassModal();
+      if (els.examEditModal && !els.examEditModal.classList.contains("hidden")) closeExamEditModal();
+    }
   });
 
   els.btnPrintAll.addEventListener("click", () => {
-    if (!activeResults || !activeResults.submissions.length) return;
-    els.printSheetsContainer.innerHTML = activeResults.submissions.map((s) => buildStudentSheetHtml(activeResults.exam, s)).join("");
+    const list = getFilteredSortedSubmissions();
+    if (!activeResults || !list.length) return;
+    els.printSheetsContainer.innerHTML = list.map((s) => buildStudentSheetHtml(activeResults.exam, s)).join("");
     window.print();
   });
 
@@ -922,7 +1126,7 @@
         els.subModalBody.innerHTML = html;
         if (API && API.renderMathIn) API.renderMathIn(els.subModalBody);
         els.subModal.classList.remove("hidden");
-        document.body.classList.add("lb-modal-open");
+        syncBodyModalLock();
         if (els.subModalBody) els.subModalBody.scrollTop = 0;
         setBanner("", "info");
       } catch (err) { setBanner(err.message || "Không tải được đề & lời giải.", "err"); }
@@ -965,9 +1169,11 @@
     }
   });
 
-  if (els.filterExamSubject) {
-    els.filterExamSubject.addEventListener("change", () => renderExamList(cachedExams));
-  }
+  if (els.filterExamSubject) els.filterExamSubject.addEventListener("change", () => renderExamList(cachedExams));
+  if (els.filterExamGrade) els.filterExamGrade.addEventListener("change", () => renderExamList(cachedExams));
+  if (els.filterExamSearch) els.filterExamSearch.addEventListener("input", () => renderExamList(cachedExams));
+  if (els.filterResultClass) els.filterResultClass.addEventListener("change", renderFilteredSubmissionsAndStats);
+  if (els.sortResultBy) els.sortResultBy.addEventListener("change", renderFilteredSubmissionsAndStats);
 
   els.examListBody.addEventListener("change", async (ev) => {
     const subjSel = ev.target.closest("[data-subj-code]");
@@ -1073,10 +1279,13 @@
       els.subjectChipList.innerHTML = `<span style="font-size:13px;color:var(--lb-muted);">Chưa có môn học nào. Hãy nhập tên môn ở ô trên để thêm.</span>`;
       return;
     }
-    els.subjectChipList.innerHTML = list.map((s) =>
+    els.subjectChipList.innerHTML = list.map((s, idx) =>
       `<span class="lb-subject-chip">` +
+        `<small class="lb-subject-ord">${idx + 1}.</small>` +
         `<span>${escapeHtml(s.name)}</span>` +
         (s.exam_count ? `<small class="lb-subject-cnt">${s.exam_count}</small>` : "") +
+        (idx > 0 ? `<button type="button" class="lb-subject-move" data-s-move="up" data-s-slug="${escapeHtml(s.slug)}" title="Đưa lên trước" aria-label="Đưa ${escapeHtml(s.name)} lên"><i class="fas fa-chevron-left"></i></button>` : "") +
+        (idx < list.length - 1 ? `<button type="button" class="lb-subject-move" data-s-move="down" data-s-slug="${escapeHtml(s.slug)}" title="Đưa xuống sau" aria-label="Đưa ${escapeHtml(s.name)} xuống"><i class="fas fa-chevron-right"></i></button>` : "") +
         `<button type="button" class="lb-subject-edit" data-s-edit="${escapeHtml(s.slug)}" data-s-name="${escapeHtml(s.name)}" title="Đổi tên môn ${escapeHtml(s.name)}" aria-label="Đổi tên môn ${escapeHtml(s.name)}"><i class="fas fa-pen"></i></button>` +
         `<button type="button" class="lb-subject-del" data-s-del="${escapeHtml(s.slug)}" data-s-name="${escapeHtml(s.name)}" title="Xóa môn ${escapeHtml(s.name)}" aria-label="Xóa môn ${escapeHtml(s.name)}">&times;</button>` +
       `</span>`
@@ -1160,6 +1369,46 @@
   els.btnCreateTeacher.addEventListener("click", createTeacher);
 
   document.addEventListener("click", async (ev) => {
+    const editExBtn = ev.target.closest("[data-edit-exam]");
+    if (editExBtn) {
+      const code = editExBtn.dataset.editExam;
+      const ex = cachedExams.find((x) => x.code === code);
+      if (!ex || !els.examEditModal) return;
+      editingExamCode = code;
+      syncSubjectControls();
+      els.editExamTitle.value = ex.title || "";
+      if (ex.subject && !Array.from(els.editExamSubject.options).some((o) => o.value === ex.subject)) {
+        const opt = document.createElement("option");
+        opt.value = ex.subject;
+        opt.textContent = ex.subject;
+        els.editExamSubject.appendChild(opt);
+      }
+      els.editExamSubject.value = ex.subject || "";
+      els.editExamGrade.value = ex.grade || "";
+      els.editExamMaxAttempts.checked = Number(ex.max_attempts) === 1;
+      els.editExamShuffleQ.checked = Boolean(ex.shuffle_questions);
+      els.editExamOpenAt.value = isoToLocalInput(ex.open_at);
+      els.editExamCloseAt.value = isoToLocalInput(ex.close_at);
+      if (els.editExamMsg) els.editExamMsg.classList.add("hidden");
+      els.examEditModal.classList.remove("hidden");
+      syncBodyModalLock();
+      els.editExamTitle.focus();
+      return;
+    }
+    const sMove = ev.target.closest("[data-s-move]");
+    if (sMove) {
+      const slug = sMove.dataset.sSlug;
+      const dir = sMove.dataset.sMove;
+      try {
+        await API.apiRequest(`/api/super/subjects/${encodeURIComponent(slug)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ move: dir }),
+        });
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
     const sEdit = ev.target.closest("[data-s-edit]");
     if (sEdit) {
       const slug = sEdit.dataset.sEdit;
@@ -1261,6 +1510,94 @@
       } catch (err) { setBanner(err.message, "err"); }
     }
   });
+
+  // Teacher self-change password modal
+  if (els.btnChangePass && els.passModal) {
+    els.btnChangePass.addEventListener("click", () => {
+      els.pwOld.value = "";
+      els.pwNew.value = "";
+      els.pwConfirm.value = "";
+      els.pwMsg.classList.add("hidden");
+      els.passModal.classList.remove("hidden");
+      syncBodyModalLock();
+      els.pwOld.focus();
+    });
+    els.btnClosePassModal.addEventListener("click", closePassModal);
+    els.btnCancelPassModal.addEventListener("click", closePassModal);
+    els.passModal.addEventListener("click", (ev) => { if (ev.target === els.passModal) closePassModal(); });
+    const submitPwChange = async () => {
+      const oldP = els.pwOld.value.trim();
+      const newP = els.pwNew.value.trim();
+      const cfmP = els.pwConfirm.value.trim();
+      const showPwErr = (m) => { els.pwMsg.className = "lb-banner lb-banner-err"; els.pwMsg.textContent = m; };
+      if (!oldP) { showPwErr("Vui lòng nhập mật khẩu hiện tại."); els.pwOld.focus(); return; }
+      if (newP.length < 4) { showPwErr("Mật khẩu mới tối thiểu 4 ký tự."); els.pwNew.focus(); return; }
+      if (newP !== cfmP) { showPwErr("Mật khẩu xác nhận không khớp."); els.pwConfirm.focus(); return; }
+      els.btnSavePassModal.disabled = true;
+      try {
+        await API.apiRequest("/api/admin/change-password", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ old_password: oldP, new_password: newP }),
+        });
+        closePassModal();
+        setBanner("Đã đổi mật khẩu tài khoản thành công.", "ok");
+      } catch (err) {
+        showPwErr(err.message || "Không thể đổi mật khẩu.");
+      } finally {
+        els.btnSavePassModal.disabled = false;
+      }
+    };
+    els.btnSavePassModal.addEventListener("click", submitPwChange);
+    els.pwConfirm.addEventListener("keydown", (e) => { if (e.key === "Enter") submitPwChange(); });
+  }
+
+  // Quick edit exam settings modal
+  if (els.examEditModal) {
+    els.btnCloseExamEdit.addEventListener("click", closeExamEditModal);
+    els.btnCancelExamEdit.addEventListener("click", closeExamEditModal);
+    els.examEditModal.addEventListener("click", (ev) => { if (ev.target === els.examEditModal) closeExamEditModal(); });
+    els.btnClearExamSchedule.addEventListener("click", () => {
+      els.editExamOpenAt.value = "";
+      els.editExamCloseAt.value = "";
+    });
+    els.btnSaveExamEdit.addEventListener("click", async () => {
+      if (!editingExamCode) return;
+      const title = els.editExamTitle.value.trim();
+      const showExErr = (m) => { els.editExamMsg.className = "lb-banner lb-banner-err"; els.editExamMsg.textContent = m; };
+      if (!title) { showExErr("Tên đề thi không được để trống."); els.editExamTitle.focus(); return; }
+      const openIso = localInputToIso(els.editExamOpenAt.value);
+      const closeIso = localInputToIso(els.editExamCloseAt.value);
+      if (openIso && closeIso && Date.parse(closeIso) <= Date.parse(openIso)) {
+        showExErr("Giờ đóng đề phải sau giờ mở đề.");
+        return;
+      }
+      els.btnSaveExamEdit.disabled = true;
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(editingExamCode)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            title,
+            subject: els.editExamSubject.value.trim(),
+            grade: els.editExamGrade.value.trim(),
+            max_attempts: els.editExamMaxAttempts.checked ? 1 : 0,
+            shuffle_questions: els.editExamShuffleQ.checked,
+            open_at: openIso,
+            close_at: closeIso,
+          }),
+        });
+        const savedCode = editingExamCode;
+        closeExamEditModal();
+        setBanner(`Đã lưu cập nhật cho đề ${savedCode}.`, "ok");
+        await loadExams();
+      } catch (err) {
+        showExErr(err.message || "Không thể lưu thay đổi.");
+      } finally {
+        els.btnSaveExamEdit.disabled = false;
+      }
+    });
+  }
 
   if (authToken) {
     applyRoleUI();

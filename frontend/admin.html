@@ -18,7 +18,7 @@
     /* VBLayoutEngine CSS loaded from cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d4 */
   </style>
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d4" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d32" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d33" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm TN VB -->
@@ -178,6 +178,7 @@
           <div class="lb-row">
             <span id="userRoleBadge" class="lb-badge lb-badge-ok"></span>
             <span id="storageBadge" class="lb-badge lb-badge-ok hidden"></span>
+            <button id="btnChangePass" class="lb-btn lb-btn-sm hidden" type="button"><i class="fas fa-key"></i> Đổi MK</button>
             <button id="btnLogout" class="lb-btn lb-btn-sm" type="button">Đăng xuất</button>
           </div>
         </div>
@@ -198,7 +199,7 @@
           <h3>Bước 2: Kiểm tra thông số, đáp án &amp; Tạo link học sinh</h3>
           <div id="parsedSummary" class="lb-banner lb-banner-ok"></div>
 
-          <div class="lb-grid-title-subj" style="margin-bottom:10px;">
+          <div class="lb-grid-title-meta" style="margin-bottom:10px;">
             <div>
               <label class="lb-label" for="cfgTitle">Tên đề thi</label>
               <input id="cfgTitle" class="lb-input" type="text">
@@ -209,8 +210,18 @@
                 <option value="">— Chọn môn học —</option>
               </select>
             </div>
+            <div>
+              <label class="lb-label" for="cfgGrade">Khối lớp</label>
+              <select id="cfgGrade" class="lb-select">
+                <option value="">— Khối —</option>
+                <option value="10">Khối 10</option>
+                <option value="11">Khối 11</option>
+                <option value="12">Khối 12</option>
+                <option value="Khác">Khác</option>
+              </select>
+            </div>
           </div>
-          <div class="lb-grid-3" style="margin-bottom:12px;">
+          <div class="lb-grid-3" style="margin-bottom:10px;">
             <div>
               <label class="lb-label" for="cfgCode">Mã đề (để trống tự tạo)</label>
               <input id="cfgCode" class="lb-input" type="text" placeholder="toan11-hsg">
@@ -226,6 +237,28 @@
                 <option value="score_only">Chỉ báo điểm ngay (ẩn đáp án)</option>
                 <option value="locked">Khóa hoàn toàn (GV xuất phiếu)</option>
               </select>
+            </div>
+          </div>
+          <div class="lb-exam-opts-box">
+            <div class="lb-row lb-opts-checks">
+              <label class="lb-check-pill">
+                <input id="cfgMaxAttempts" type="checkbox">
+                <span>Chỉ cho nộp 1 lần (chặn trùng Lớp + Tên/SBD)</span>
+              </label>
+              <label class="lb-check-pill">
+                <input id="cfgShuffleQ" type="checkbox">
+                <span>Đảo thứ tự câu hỏi theo từng học sinh</span>
+              </label>
+            </div>
+            <div class="lb-grid-2 lb-schedule-grid">
+              <div>
+                <label class="lb-label" for="cfgOpenAt">Hẹn giờ mở đề (tùy chọn)</label>
+                <input id="cfgOpenAt" class="lb-input" type="datetime-local">
+              </div>
+              <div>
+                <label class="lb-label" for="cfgCloseAt">Hẹn giờ đóng đề (tùy chọn)</label>
+                <input id="cfgCloseAt" class="lb-input" type="datetime-local">
+              </div>
             </div>
           </div>
 
@@ -308,7 +341,15 @@
         <div class="vb-card no-print">
           <div class="lb-between" style="margin-bottom:10px;">
             <h3 style="margin:0;">Danh sách đề đã tạo</h3>
-            <div class="lb-row">
+            <div class="lb-row lb-filter-bar">
+              <input id="filterExamSearch" class="lb-input lb-search-compact" type="search" placeholder="Tìm mã hoặc tên đề...">
+              <select id="filterExamGrade" class="lb-select lb-select-compact" title="Lọc theo khối lớp">
+                <option value="">Tất cả khối</option>
+                <option value="10">Khối 10</option>
+                <option value="11">Khối 11</option>
+                <option value="12">Khối 12</option>
+                <option value="Khác">Khác</option>
+              </select>
               <select id="filterExamSubject" class="lb-select lb-select-compact" title="Lọc đề theo môn học">
                 <option value="">Tất cả môn</option>
               </select>
@@ -336,12 +377,28 @@
 
         <div id="resultsPanel" class="hidden">
           <div class="vb-card no-print">
-            <div class="lb-between" style="margin-bottom:10px;">
+            <div class="lb-between" style="margin-bottom:8px;">
               <h3 id="resExamTitle" style="margin:0;">Kết quả học sinh</h3>
               <div class="lb-row">
                 <button id="btnExportXlsx" class="lb-btn lb-btn-primary lb-btn-sm" type="button">Xuất bảng điểm Excel</button>
                 <button id="btnPrintAll" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Xuất phiếu kết quả cả lớp (PDF)</button>
               </div>
+            </div>
+
+            <div id="resStatsGrid" class="lb-grid-4 lb-res-stats"></div>
+
+            <div class="lb-row lb-res-toolbar">
+              <select id="filterResultClass" class="lb-select lb-select-compact" title="Lọc bài nộp theo lớp">
+                <option value="">Tất cả lớp</option>
+              </select>
+              <select id="sortResultBy" class="lb-select lb-select-compact" title="Sắp xếp bảng điểm">
+                <option value="time_desc">Mới nộp nhất</option>
+                <option value="score_desc">Điểm cao → thấp</option>
+                <option value="score_asc">Điểm thấp → cao</option>
+                <option value="name_asc">Tên A → Z</option>
+                <option value="class_asc">Lớp A → Z</option>
+              </select>
+              <span id="resFilterInfo" class="lb-res-filter-info"></span>
             </div>
 
             <div class="lb-table-wrap" style="margin-bottom:16px;">
@@ -507,6 +564,101 @@
         </div>
       </div>
     </div>
+
+    <!-- Modal Đổi mật khẩu dành cho Giáo viên -->
+    <div id="passModal" class="lb-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="passModalTitle">
+      <div class="lb-modal lb-modal-sm">
+        <div class="lb-modal-head">
+          <h3 id="passModalTitle" class="lb-modal-title"><i class="fas fa-key"></i> Đổi mật khẩu tài khoản</h3>
+          <button id="btnClosePassModal" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+        </div>
+        <div class="lb-modal-body">
+          <div class="lb-form-stack">
+            <div>
+              <label class="lb-label" for="pwOld">Mật khẩu hiện tại *</label>
+              <input id="pwOld" class="lb-input" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu đang dùng">
+            </div>
+            <div>
+              <label class="lb-label" for="pwNew">Mật khẩu mới * (tối thiểu 4 ký tự)</label>
+              <input id="pwNew" class="lb-input" type="password" autocomplete="new-password" placeholder="Nhập mật khẩu mới">
+            </div>
+            <div>
+              <label class="lb-label" for="pwConfirm">Nhập lại mật khẩu mới *</label>
+              <input id="pwConfirm" class="lb-input" type="password" autocomplete="new-password" placeholder="Xác nhận mật khẩu mới">
+            </div>
+            <div id="pwMsg" class="lb-banner hidden"></div>
+          </div>
+        </div>
+        <div class="lb-modal-footer">
+          <button id="btnCancelPassModal" class="lb-btn lb-btn-sm" type="button">Hủy</button>
+          <button id="btnSavePassModal" class="lb-btn lb-btn-primary lb-btn-sm" type="button"><i class="fas fa-save"></i> Lưu mật khẩu mới</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Sửa nhanh thông tin & cấu hình đề thi -->
+    <div id="examEditModal" class="lb-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="examEditTitle">
+      <div class="lb-modal lb-modal-sm">
+        <div class="lb-modal-head">
+          <h3 id="examEditTitle" class="lb-modal-title"><i class="fas fa-sliders-h"></i> Sửa thông tin đề thi</h3>
+          <button id="btnCloseExamEdit" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+        </div>
+        <div class="lb-modal-body">
+          <div class="lb-form-stack">
+            <div>
+              <label class="lb-label" for="editExamTitle">Tên đề thi *</label>
+              <input id="editExamTitle" class="lb-input" type="text" maxlength="200">
+            </div>
+            <div class="lb-grid-2">
+              <div>
+                <label class="lb-label" for="editExamSubject">Môn học</label>
+                <select id="editExamSubject" class="lb-select">
+                  <option value="">— Chọn môn —</option>
+                </select>
+              </div>
+              <div>
+                <label class="lb-label" for="editExamGrade">Khối lớp</label>
+                <select id="editExamGrade" class="lb-select">
+                  <option value="">— Khối —</option>
+                  <option value="10">Khối 10</option>
+                  <option value="11">Khối 11</option>
+                  <option value="12">Khối 12</option>
+                  <option value="Khác">Khác</option>
+                </select>
+              </div>
+            </div>
+            <div class="lb-row lb-opts-checks">
+              <label class="lb-check-pill">
+                <input id="editExamMaxAttempts" type="checkbox">
+                <span>Chỉ cho nộp 1 lần</span>
+              </label>
+              <label class="lb-check-pill">
+                <input id="editExamShuffleQ" type="checkbox">
+                <span>Đảo thứ tự câu hỏi theo từng HS</span>
+              </label>
+            </div>
+            <div class="lb-grid-2">
+              <div>
+                <label class="lb-label" for="editExamOpenAt">Hẹn giờ mở đề</label>
+                <input id="editExamOpenAt" class="lb-input" type="datetime-local">
+              </div>
+              <div>
+                <label class="lb-label" for="editExamCloseAt">Hẹn giờ đóng đề</label>
+                <input id="editExamCloseAt" class="lb-input" type="datetime-local">
+              </div>
+            </div>
+            <div id="editExamMsg" class="lb-banner hidden"></div>
+          </div>
+        </div>
+        <div class="lb-modal-footer">
+          <button id="btnClearExamSchedule" class="lb-btn lb-btn-sm" type="button">Xóa hẹn giờ</button>
+          <div class="lb-row">
+            <button id="btnCancelExamEdit" class="lb-btn lb-btn-sm" type="button">Hủy</button>
+            <button id="btnSaveExamEdit" class="lb-btn lb-btn-primary lb-btn-sm" type="button"><i class="fas fa-save"></i> Lưu thay đổi</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
 
   <!-- Footer 2 tầng đồng bộ hệ sinh thái chamthi.io.vn -->
@@ -542,14 +694,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d32"></script>
-  <script src="admin.js?v=v10b1d32"></script>
+  <script src="api.js?v=v10b1d33"></script>
+  <script src="admin.js?v=v10b1d33"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI VB",
-      ADMIN_VBD: "v1.0-b1-d32",
+      ADMIN_VBD: "v1.0-b1-d33",
       HOLD_MS: 5000
     };
   </script>
