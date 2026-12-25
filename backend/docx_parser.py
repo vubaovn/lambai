@@ -434,7 +434,7 @@ def _convert_media_map(zf: zipfile.ZipFile) -> Dict[str, Dict[str, Any]]:
 class Token:
     """Atomic piece inside a paragraph: text (with style), math, img, tab, or br."""
 
-    __slots__ = ("kind", "value", "underline", "bold", "italic")
+    __slots__ = ("kind", "value", "underline", "bold", "italic", "vert")
 
     def __init__(
         self,
@@ -443,12 +443,14 @@ class Token:
         underline: bool = False,
         bold: bool = False,
         italic: bool = False,
+        vert: str = "",
     ):
         self.kind = kind
         self.value = value
         self.underline = underline
         self.bold = bold
         self.italic = italic
+        self.vert = vert
 
 
 def _normalize_vi_ascii(s: str) -> str:
@@ -459,12 +461,13 @@ def _normalize_vi_ascii(s: str) -> str:
     return re.sub(r"\s+", " ", no_marks).strip().upper()
 
 
-def _rpr_flags(rPr: Optional[ET.Element]) -> Tuple[bool, bool, bool]:
+def _rpr_flags(rPr: Optional[ET.Element]) -> Tuple[bool, bool, bool, str]:
     if rPr is None:
-        return (False, False, False)
+        return (False, False, False, "")
     is_u = False
     is_b = False
     is_i = False
+    vert = ""
     u_el = rPr.find(f"{W_NS}u")
     if u_el is not None:
         u_val = u_el.attrib.get(f"{W_NS}val", "single").lower()
@@ -482,7 +485,14 @@ def _rpr_flags(rPr: Optional[ET.Element]) -> Tuple[bool, bool, bool]:
         i_val = i_el.attrib.get(f"{W_NS}val", "1").lower()
         if i_val not in ("0", "false", "none"):
             is_i = True
-    return (is_u, is_b, is_i)
+    va_el = rPr.find(f"{W_NS}vertAlign")
+    if va_el is not None:
+        va_val = va_el.attrib.get(f"{W_NS}val", "").lower()
+        if va_val == "subscript":
+            vert = "sub"
+        elif va_val == "superscript":
+            vert = "sup"
+    return (is_u, is_b, is_i, vert)
 
 
 def _extract_paragraph_tokens(
@@ -493,23 +503,24 @@ def _extract_paragraph_tokens(
     tokens: List[Token] = []
 
     # Inherit paragraph-level rPr flags (TRONDE checkRunOrParaRPr parity)
-    p_u, p_b, p_i = False, False, False
+    p_u, p_b, p_i, p_v = False, False, False, ""
     pPr = p.find(f"{W_NS}pPr")
     if pPr is not None:
-        p_u, p_b, p_i = _rpr_flags(pPr.find(f"{W_NS}rPr"))
+        p_u, p_b, p_i, p_v = _rpr_flags(pPr.find(f"{W_NS}rPr"))
 
     for child in p:
         ctag = _local(child.tag)
         if ctag == "r":
-            r_u, r_b, r_i = _rpr_flags(child.find(f"{W_NS}rPr"))
+            r_u, r_b, r_i, r_v = _rpr_flags(child.find(f"{W_NS}rPr"))
             is_u = r_u or p_u
             is_b = r_b or p_b
             is_i = r_i or p_i
+            vert = r_v or p_v
 
             for sub in child:
                 stag = _local(sub.tag)
                 if stag == "t" and sub.text:
-                    tokens.append(Token("text", sub.text, is_u, is_b, is_i))
+                    tokens.append(Token("text", sub.text, is_u, is_b, is_i, vert))
                 elif stag == "tab":
                     tokens.append(Token("tab", "\t"))
                 elif stag == "br":
@@ -544,6 +555,10 @@ def _tokens_to_html(tokens: List[Token]) -> str:
     for tok in tokens:
         if tok.kind == "text":
             esc = html.escape(tok.value)
+            if tok.vert == "sub":
+                esc = f"<sub>{esc}</sub>"
+            elif tok.vert == "sup":
+                esc = f"<sup>{esc}</sup>"
             if tok.bold:
                 esc = f"<strong>{esc}</strong>"
             if tok.italic:
@@ -590,7 +605,7 @@ def _tokens_to_stream(tokens: List[Token]) -> List[Tuple[str, Optional[Token]]]:
 def _stream_to_tokens(slice_stream: List[Tuple[str, Optional[Token]]]) -> List[Token]:
     sub_tokens: List[Token] = []
     buf: List[str] = []
-    buf_style: Optional[Tuple[bool, bool, bool]] = None
+    buf_style: Optional[Tuple[bool, bool, bool, str]] = None
     for ch, tok in slice_stream:
         if ch == "\ufffc" and tok is not None:
             if buf and buf_style is not None:
@@ -605,7 +620,7 @@ def _stream_to_tokens(slice_stream: List[Tuple[str, Optional[Token]]]) -> List[T
                 buf_style = None
             sub_tokens.append(Token("tab", "\t"))
         elif tok is not None:
-            style = (tok.underline, tok.bold, tok.italic)
+            style = (tok.underline, tok.bold, tok.italic, tok.vert)
             if buf_style is not None and buf_style != style:
                 sub_tokens.append(Token("text", "".join(buf), *buf_style))
                 buf = []
@@ -674,7 +689,9 @@ def _split_part1_options(tokens: List[Token]) -> List[Tuple[str, bool, List[Toke
         tok_at_letter = stream[idx][1]
         is_u = bool(tok_at_letter and tok_at_letter.underline)
         is_b = bool(tok_at_letter and tok_at_letter.bold)
-        if not (is_b or is_u or idx == 0 or plain[idx - 1] == "\t"):
+        is_line_start = (idx == 0) or (plain[:idx].strip() == "")
+        is_multi_space = idx >= 2 and plain[idx - 1] == " " and plain[idx - 2] == " "
+        if not (is_b or is_u or is_line_start or plain[idx - 1] == "\t" or is_multi_space):
             continue
         matches.append((m.start(1), m.end(), letter, is_u))
 
@@ -717,7 +734,9 @@ def _split_part2_items(tokens: List[Token]) -> List[Tuple[str, bool, List[Token]
         tok_at = stream[idx][1]
         is_u = bool(tok_at and tok_at.underline)
         is_b = bool(tok_at and tok_at.bold)
-        if not (is_b or is_u or idx == 0 or plain[idx - 1] == "\t"):
+        is_line_start = (idx == 0) or (plain[:idx].strip() == "")
+        is_multi_space = idx >= 2 and plain[idx - 1] == " " and plain[idx - 2] == " "
+        if not (is_b or is_u or is_line_start or plain[idx - 1] == "\t" or is_multi_space):
             continue
         matches.append((m.start(1), m.end(), letter, is_u))
 
@@ -900,6 +919,106 @@ def _parse_table_element(
     return (None, table_html)
 
 
+
+def _extract_answer_key_from_table(
+    tbl: ET.Element,
+    section_part: int,
+    ext_keys: Dict[int, Dict[int, Any]],
+) -> bool:
+    """
+    Parse end-of-file summary answer tables (common in school/AI-authored .docx):
+      - Part I horizontal pairs:  ['Câu', '1', '2', ...] / ['ĐA', 'B', 'C', ...]
+      - Part II vertical table:   ['Câu', 'Ý a)', 'Ý b)', 'Ý c)', 'Ý d)'] / ['Câu 19', 'Đúng', 'Đúng', 'Đúng', 'Sai']
+      - Part III horizontal pairs: ['Câu', '23', '24', ...] / ['Đáp án', '8', '27', ...]
+    Returns True if any answer was extracted.
+    """
+    rows = tbl.findall(f"{W_NS}tr")
+    if len(rows) < 2:
+        return False
+
+    grid: List[List[str]] = []
+    for tr in rows:
+        cells = [
+            " ".join(t.text or "" for t in tc.findall(f".//{W_NS}t")).strip()
+            for tc in tr.findall(f"{W_NS}tc")
+        ]
+        if any(cells):
+            grid.append(cells)
+    if len(grid) < 2:
+        return False
+
+    found_any = False
+    header0 = [_normalize_vi_ascii(c) for c in grid[0]]
+
+    # Case A: Part II vertical table (columns for a, b, c, d)
+    col_map: Dict[str, int] = {}
+    for ci, htxt in enumerate(header0):
+        m_sub = re.search(r"\b(?:Y\s*)?([ABCD])\s*\)?$", htxt)
+        if m_sub and ci > 0:
+            col_map[m_sub.group(1).lower()] = ci
+    if len(col_map) >= 2 and (section_part == 2 or any("DUNG" in _normalize_vi_ascii(c) or "SAI" in _normalize_vi_ascii(c) for r in grid[1:] for c in r[1:])):
+        for r in grid[1:]:
+            if not r:
+                continue
+            m_qnum = re.search(r"(\d+)", r[0])
+            if not m_qnum:
+                continue
+            qnum = int(m_qnum.group(1))
+            ans_map: Dict[str, bool] = {}
+            for sub_k, ci in col_map.items():
+                if ci < len(r):
+                    vnorm = _normalize_vi_ascii(r[ci])
+                    if vnorm in ("DUNG", "D", "TRUE", "T", "1"):
+                        ans_map[sub_k] = True
+                    elif vnorm in ("SAI", "S", "FALSE", "F", "0"):
+                        ans_map[sub_k] = False
+            if ans_map:
+                ext_keys[2][qnum] = ans_map
+                found_any = True
+        if found_any:
+            return True
+
+    # Case B: Horizontal pair rows (Câu / ĐA or Đáp án) for Part I or Part III
+    r_idx = 0
+    while r_idx + 1 < len(grid):
+        r_q = grid[r_idx]
+        r_a = grid[r_idx + 1]
+        q_lbl = _normalize_vi_ascii(r_q[0]) if r_q else ""
+        a_lbl = _normalize_vi_ascii(r_a[0]) if r_a else ""
+        if re.match(r"^(?:CAU|BAI|STT)$", q_lbl) and re.match(r"^(?:DA|D\s*/\s*A|DAP\s*AN|DAP\s*SO|DS|KEY|KQ)$", a_lbl):
+            pairs: List[Tuple[int, str]] = []
+            for ci in range(1, min(len(r_q), len(r_a))):
+                m_num = re.search(r"(\d+)", r_q[ci])
+                val = r_a[ci].strip()
+                if m_num and val:
+                    pairs.append((int(m_num.group(1)), val))
+            if pairs:
+                target_part = section_part
+                if target_part not in (1, 3):
+                    # Auto-detect: all single letters A-D -> Part I, else Part III
+                    if all(re.match(r"^[A-Da-d]$", v) for _, v in pairs):
+                        target_part = 1
+                    else:
+                        target_part = 3
+                for qnum, val in pairs:
+                    if target_part == 1:
+                        m_let = re.match(r"^([A-Da-d])", val)
+                        if m_let:
+                            ext_keys[1][qnum] = m_let.group(1).upper()
+                            found_any = True
+                    else:
+                        clean_v = re.sub(r"[−–—]", "-", val)
+                        clean_v = re.sub(r"(-)\s+(?=\d)", r"\1", clean_v)
+                        clean_v = re.sub(r"(\d)\s*([,.])\s*(?=\d)", r"\1\2", clean_v)
+                        ext_keys[3][qnum] = clean_v
+                        found_any = True
+            r_idx += 2
+        else:
+            r_idx += 1
+
+    return found_any
+
+
 def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[str, Any]:
     """
     Parse a TRONDE-standard .docx file into structured exam JSON + answer key + warnings.
@@ -927,6 +1046,10 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
     current_q: Optional[Dict[str, Any]] = None
     last_opt_key: Optional[str] = None
     in_solution = False
+    in_answer_key_section = False
+    ans_key_part = 0
+    ext_keys: Dict[int, Dict[int, Any]] = {1: {}, 2: {}, 3: {}}
+    re_ans_section_hdr = re.compile(r"^(?:DAP\s*AN|BANG\s*DAP\s*AN|HUONG\s*DAN\s*CHAM)\s*[:.]?$")
 
     def _flush_question():
         nonlocal current_q, last_opt_key, in_solution
@@ -976,6 +1099,9 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
 
         # Handle Word Tables (<w:tbl>)
         if tag_name == "tbl":
+            if in_answer_key_section:
+                _extract_answer_key_from_table(el, ans_key_part, ext_keys)
+                continue
             if current_part == 4 or current_q is None:
                 continue
             tbl_opts, tbl_html = _parse_table_element(el, current_part, rels, media_map)
@@ -1014,6 +1140,22 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
             if re_end.match(norm):
                 stop_all = True
                 break
+
+            # Detect standalone end-of-document "Đáp án:" / "Bảng đáp án:" section
+            if not in_answer_key_section and re_ans_section_hdr.match(norm) and (questions_p1 or questions_p2 or questions_p3 or current_q):
+                _flush_question()
+                in_answer_key_section = True
+                ans_key_part = 0
+                continue
+
+            if in_answer_key_section:
+                if re_part3.match(norm):
+                    ans_key_part = 3
+                elif re_part2.match(norm):
+                    ans_key_part = 2
+                elif re_part1.match(norm):
+                    ans_key_part = 1
+                continue
 
             # 1. Check PHẦN I / II / III / IV headers
             new_part = None
@@ -1170,6 +1312,34 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
                     current_q["stem_html"] = frag
 
     _flush_question()
+
+    # Merge end-of-file summary answer key tables (only fills missing answers, never overwrites TRONDE underlines)
+    if ext_keys[1] or ext_keys[2] or ext_keys[3]:
+        for q in questions_p1:
+            if not q["answer"] and q["number"] in ext_keys[1]:
+                q["answer"] = ext_keys[1][q["number"]]
+        for q in questions_p2:
+            if q["number"] in ext_keys[2] and not any(q["answer"].values()):
+                for sk, sv in ext_keys[2][q["number"]].items():
+                    if sk in q["options"]:
+                        q["answer"][sk] = bool(sv)
+        for q in questions_p3:
+            if not q["answer"] and q["number"] in ext_keys[3]:
+                q["answer"] = ext_keys[3][q["number"]]
+
+        # Recompute warnings cleanly after merging summary answer tables
+        warnings = []
+        for q in questions_p1:
+            if len(q["options"]) < 2:
+                warnings.append(f"Phần I - Câu {q['number']}: Chỉ nhận diện được {len(q['options'])} phương án A/B/C/D.")
+            elif not q["answer"]:
+                warnings.append(f"Phần I - Câu {q['number']}: Chưa có đáp án đúng.")
+        for q in questions_p2:
+            if len(q["options"]) < 4:
+                warnings.append(f"Phần II - Câu {q['number']}: Chỉ nhận diện được {len(q['options'])}/4 ý a/b/c/d.")
+        for q in questions_p3:
+            if not q["answer"]:
+                warnings.append(f"Phần III - Câu {q['number']}: Chưa có đáp án.")
 
     # Compute suggested scoring
     n1, n2, n3 = len(questions_p1), len(questions_p2), len(questions_p3)
