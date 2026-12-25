@@ -900,6 +900,60 @@ main#top .vb-card h3 {
   box-shadow: 0 0 0 2px rgba(80, 0, 255, 0.14);
 }
 
+/* === BẢNG SỐ LIỆU WORD TRONG ĐỀ / LỜI GIẢI & CẢNH BÁO TÁCH ĐỀ TRONDE (v1.0-b1-d39) === */
+.lb-doc-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 6px 0;
+}
+.lb-doc-table {
+  border-collapse: collapse;
+  margin: 0 auto;
+  font-size: 13.5px;
+  background: #ffffff;
+  max-width: 100%;
+}
+.lb-doc-table th,
+.lb-doc-table td {
+  border: 1px solid #9ca3af;
+  padding: 5px 8px;
+  text-align: center;
+  vertical-align: middle;
+}
+.lb-doc-table th {
+  background: #f5f0e8;
+  font-weight: 700;
+  color: var(--lb-text);
+}
+.lb-doc-table.is-layout {
+  width: 100%;
+  background: transparent;
+}
+.lb-doc-table.is-layout th,
+.lb-doc-table.is-layout td {
+  border: none;
+  padding: 3px 6px;
+  text-align: left;
+}
+.lb-parse-warnings {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #f59e0b;
+  border-left: 4px solid #d97706;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 13px;
+}
+.lb-parse-warnings ul {
+  margin: 4px 0 0 18px;
+  padding: 0;
+}
+.lb-parse-warnings li {
+  margin: 2px 0;
+}
+
 /* === RESPONSIVE & CHẾ ĐỘ TẬP TRUNG THI DI ĐỘNG (<= 900PX — CHỈ ẨN TOPBAR/HEADER KHI ĐANG LÀM BÀI) === */
 @media (max-width: 900px) {
   .stepper-bar { flex-direction: column; align-items: stretch; }
@@ -996,6 +1050,9 @@ main#top .vb-card h3 {
   .lb-mbar-row { gap: 5px; }
   .lb-mbar-info { gap: 7px; font-size: 12.5px; }
   .lb-mbar-timer strong { font-size: 15px; }
+  .lb-doc-table { font-size: 12.5px; }
+  .lb-doc-table th, .lb-doc-table td { padding: 4px 4px; }
+  .lb-parse-warnings { padding: 6px 6px; font-size: 12.5px; }
   .lb-progress-row { padding: 4px 5px; margin: 5px 0 6px; }
   .lb-bubble-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; }
   .lb-part-header { padding: 5px 4px; margin: 7px 0 5px; font-size: 13.5px; border-radius: 6px; border-left-width: 3px; }

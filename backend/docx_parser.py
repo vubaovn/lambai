@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import unicodedata
 import zipfile
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Tuple
@@ -431,7 +432,7 @@ def _convert_media_map(zf: zipfile.ZipFile) -> Dict[str, Dict[str, Any]]:
 
 
 class Token:
-    """Atomic piece inside a paragraph: text (with style), math, img, or tab."""
+    """Atomic piece inside a paragraph: text (with style), math, img, tab, or br."""
 
     __slots__ = ("kind", "value", "underline", "bold", "italic")
 
@@ -450,6 +451,40 @@ class Token:
         self.italic = italic
 
 
+def _normalize_vi_ascii(s: str) -> str:
+    """Accent-insensitive uppercase Vietnamese normalization (matching TRONDE normalizeViAsciiLocal)."""
+    raw = unicodedata.normalize("NFD", str(s or ""))
+    no_marks = "".join(ch for ch in raw if unicodedata.category(ch) != "Mn")
+    no_marks = no_marks.replace("đ", "D").replace("Đ", "D")
+    return re.sub(r"\s+", " ", no_marks).strip().upper()
+
+
+def _rpr_flags(rPr: Optional[ET.Element]) -> Tuple[bool, bool, bool]:
+    if rPr is None:
+        return (False, False, False)
+    is_u = False
+    is_b = False
+    is_i = False
+    u_el = rPr.find(f"{W_NS}u")
+    if u_el is not None:
+        u_val = u_el.attrib.get(f"{W_NS}val", "single").lower()
+        if u_val not in ("none", "0", "false"):
+            is_u = True
+    b_el = rPr.find(f"{W_NS}b")
+    if b_el is None:
+        b_el = rPr.find(f"{W_NS}bCs")
+    if b_el is not None:
+        b_val = b_el.attrib.get(f"{W_NS}val", "1").lower()
+        if b_val not in ("0", "false", "none"):
+            is_b = True
+    i_el = rPr.find(f"{W_NS}i")
+    if i_el is not None:
+        i_val = i_el.attrib.get(f"{W_NS}val", "1").lower()
+        if i_val not in ("0", "false", "none"):
+            is_i = True
+    return (is_u, is_b, is_i)
+
+
 def _extract_paragraph_tokens(
     p: ET.Element,
     rels: Dict[str, str],
@@ -457,23 +492,19 @@ def _extract_paragraph_tokens(
 ) -> List[Token]:
     tokens: List[Token] = []
 
+    # Inherit paragraph-level rPr flags (TRONDE checkRunOrParaRPr parity)
+    p_u, p_b, p_i = False, False, False
+    pPr = p.find(f"{W_NS}pPr")
+    if pPr is not None:
+        p_u, p_b, p_i = _rpr_flags(pPr.find(f"{W_NS}rPr"))
+
     for child in p:
         ctag = _local(child.tag)
         if ctag == "r":
-            rPr = child.find(f"{W_NS}rPr")
-            is_u = False
-            is_b = False
-            is_i = False
-            if rPr is not None:
-                u_el = rPr.find(f"{W_NS}u")
-                if u_el is not None and u_el.attrib.get(f"{W_NS}val", "single") != "none":
-                    is_u = True
-                b_el = rPr.find(f"{W_NS}b")
-                if b_el is not None and b_el.attrib.get(f"{W_NS}val", "1") not in ("0", "false"):
-                    is_b = True
-                i_el = rPr.find(f"{W_NS}i")
-                if i_el is not None and i_el.attrib.get(f"{W_NS}val", "1") not in ("0", "false"):
-                    is_i = True
+            r_u, r_b, r_i = _rpr_flags(child.find(f"{W_NS}rPr"))
+            is_u = r_u or p_u
+            is_b = r_b or p_b
+            is_i = r_i or p_i
 
             for sub in child:
                 stag = _local(sub.tag)
@@ -536,18 +567,14 @@ def _tokens_to_plain(tokens: List[Token]) -> str:
             out.append(tok.value)
         elif tok.kind == "tab":
             out.append("\t")
+        elif tok.kind == "br":
+            out.append("\n")
         elif tok.kind == "math":
             out.append(f"${tok.value}$")
     return "".join(out)
 
 
-def _split_part1_options(tokens: List[Token]) -> List[Tuple[str, bool, List[Token]]]:
-    """
-    Split a paragraph containing one or more Part I options (A., B., C., D.)
-    even when concatenated like '...triệu.B.' or split across underlined runs.
-    Returns list of (letter, is_underlined, option_body_tokens).
-    """
-    # Build character-level stream for text tokens while keeping non-text tokens indexed
+def _tokens_to_stream(tokens: List[Token]) -> List[Tuple[str, Optional[Token]]]:
     stream: List[Tuple[str, Optional[Token]]] = []
     for tok in tokens:
         if tok.kind == "text":
@@ -557,18 +584,93 @@ def _split_part1_options(tokens: List[Token]) -> List[Tuple[str, bool, List[Toke
             stream.append(("\t", tok))
         else:
             stream.append(("\ufffc", tok))
+    return stream
 
+
+def _stream_to_tokens(slice_stream: List[Tuple[str, Optional[Token]]]) -> List[Token]:
+    sub_tokens: List[Token] = []
+    buf: List[str] = []
+    buf_style: Optional[Tuple[bool, bool, bool]] = None
+    for ch, tok in slice_stream:
+        if ch == "\ufffc" and tok is not None:
+            if buf and buf_style is not None:
+                sub_tokens.append(Token("text", "".join(buf), *buf_style))
+                buf = []
+                buf_style = None
+            sub_tokens.append(tok)
+        elif ch == "\t":
+            if buf and buf_style is not None:
+                sub_tokens.append(Token("text", "".join(buf), *buf_style))
+                buf = []
+                buf_style = None
+            sub_tokens.append(Token("tab", "\t"))
+        elif tok is not None:
+            style = (tok.underline, tok.bold, tok.italic)
+            if buf_style is not None and buf_style != style:
+                sub_tokens.append(Token("text", "".join(buf), *buf_style))
+                buf = []
+            buf.append(ch)
+            buf_style = style
+    if buf and buf_style is not None:
+        sub_tokens.append(Token("text", "".join(buf), *buf_style))
+    return sub_tokens
+
+
+def _split_tokens_on_line_breaks(tokens: List[Token], current_part: int) -> List[List[Token]]:
+    """
+    Split a paragraph containing soft line breaks (<w:br/>) into logical sub-paragraphs
+    when the next segment starts an option (A./a)), question, part header, solution, or short answer.
+    """
+    if not any(t.kind == "br" for t in tokens):
+        return [tokens]
+
+    raw_segs: List[List[Token]] = []
+    cur: List[Token] = []
+    for tok in tokens:
+        if tok.kind == "br":
+            raw_segs.append(cur)
+            cur = []
+        else:
+            cur.append(tok)
+    raw_segs.append(cur)
+
+    re_opt1 = re.compile(r"^\s*[A-D]\s*\.")
+    re_opt2 = re.compile(r"^\s*[a-d]\s*\)")
+    re_struct = re.compile(
+        r"^\s*(?:PHAN\s+(?:I{1,3}|IV|[1-4])\b|(?:CAU|BAI|QUESTION)\s*\d+|(?:LOI\s*GIAI|HUONG\s*DAN\s*GIAI|HDG|LG|GIAI\s*[:.])|(?:DAP\s*(?:AN|SO)|TRA\s*LOI|D\s*/\s*A|DS|DA|KEY|KQ|KET\s*QUA)\s*[:=])",
+        re.IGNORECASE,
+    )
+
+    merged: List[List[Token]] = []
+    for seg in raw_segs:
+        plain = _tokens_to_plain(seg).strip()
+        norm = _normalize_vi_ascii(plain)
+        is_break_boundary = bool(
+            (current_part == 1 and re_opt1.match(plain))
+            or (current_part == 2 and re_opt2.match(plain))
+            or re_struct.match(norm)
+        )
+        if not merged or is_break_boundary:
+            merged.append(seg)
+        else:
+            merged[-1] = merged[-1] + [Token("br", "<br>")] + seg
+    return merged
+
+
+def _split_part1_options(tokens: List[Token]) -> List[Tuple[str, bool, List[Token]]]:
+    """
+    Split a paragraph containing one or more Part I options (A., B., C., D.)
+    even when concatenated like '...triệu.B.' or split across underlined runs.
+    """
+    stream = _tokens_to_stream(tokens)
     plain = "".join(ch for ch, _ in stream)
-    # Match option labels A. B. C. D. at start, after tab/whitespace, or right after '.' or non-letter
     pattern = re.compile(r"(?:^|(?<=[\t\s.\ufffc]))([A-D])\s*\.(?:\s|\t|(?=\ufffc)|(?=\S))")
     matches = []
     for m in pattern.finditer(plain):
         idx = m.start(1)
         letter = m.group(1)
-        # Ensure we don't match middle of a word like "P.A."
         if idx > 0 and plain[idx - 1].isalpha():
             continue
-        # Only accept if letter is bold or underlined, or at start/tab, or valid A/B/C/D sequence
         tok_at_letter = stream[idx][1]
         is_u = bool(tok_at_letter and tok_at_letter.underline)
         is_b = bool(tok_at_letter and tok_at_letter.bold)
@@ -579,7 +681,6 @@ def _split_part1_options(tokens: List[Token]) -> List[Tuple[str, bool, List[Toke
     if not matches:
         return []
 
-    # Filter matches to keep a strictly increasing valid A->B->C->D sequence
     valid = []
     expected_order = {"A": 0, "B": 1, "C": 2, "D": 3}
     last_ord = -1
@@ -595,126 +696,214 @@ def _split_part1_options(tokens: List[Token]) -> List[Tuple[str, bool, List[Toke
     results: List[Tuple[str, bool, List[Token]]] = []
     for idx_m, (l_start, content_start, letter, is_u) in enumerate(valid):
         end_pos = valid[idx_m + 1][0] if idx_m + 1 < len(valid) else len(stream)
-        # Reconstruct tokens from stream[content_start:end_pos]
-        sub_tokens: List[Token] = []
-        buf = []
-        buf_style = None
-        for ch, tok in stream[content_start:end_pos]:
-            if ch == "\ufffc" and tok is not None:
-                if buf:
-                    sub_tokens.append(Token("text", "".join(buf), *buf_style))
-                    buf = []
-                    buf_style = None
-                sub_tokens.append(tok)
-            elif ch == "\t":
-                if buf:
-                    sub_tokens.append(Token("text", "".join(buf), *buf_style))
-                    buf = []
-                    buf_style = None
-                sub_tokens.append(Token("tab", "\t"))
-            elif tok is not None:
-                style = (tok.underline, tok.bold, tok.italic)
-                if buf_style is not None and buf_style != style:
-                    sub_tokens.append(Token("text", "".join(buf), *buf_style))
-                    buf = []
-                buf.append(ch)
-                buf_style = style
-        if buf and buf_style is not None:
-            sub_tokens.append(Token("text", "".join(buf), *buf_style))
-        results.append((letter, is_u, sub_tokens))
+        results.append((letter, is_u, _stream_to_tokens(stream[content_start:end_pos])))
     return results
 
 
-def _detect_part2_item(tokens: List[Token]) -> Optional[Tuple[str, bool, List[Token]]]:
-    """Detect a Part II item starting with a), b), c), or d) and whether the letter is underlined."""
-    # Find first non-space character
-    stream: List[Tuple[str, Optional[Token]]] = []
-    for tok in tokens:
-        if tok.kind == "text":
-            for ch in tok.value:
-                stream.append((ch, tok))
-        elif tok.kind == "tab":
-            stream.append(("\t", tok))
-        else:
-            stream.append(("\ufffc", tok))
-
+def _split_part2_items(tokens: List[Token]) -> List[Tuple[str, bool, List[Token]]]:
+    """
+    Split a paragraph containing one or more Part II items: a), b), c), d)
+    and detect whether each letter is underlined.
+    """
+    stream = _tokens_to_stream(tokens)
     plain = "".join(ch for ch, _ in stream)
-    m = re.match(r"^\s*([a-d])\s*\)\s*", plain)
-    if not m:
-        return None
-    letter = m.group(1)
-    l_idx = m.start(1)
-    tok_at = stream[l_idx][1]
-    is_u = bool(tok_at and tok_at.underline)
-    content_start = m.end()
+    pattern = re.compile(r"(?:^|(?<=[\t\s.\ufffc]))([a-d])\s*\)(?:\s|\t|(?=\ufffc)|(?=\S))")
+    matches = []
+    for m in pattern.finditer(plain):
+        idx = m.start(1)
+        letter = m.group(1)
+        if idx > 0 and plain[idx - 1].isalpha():
+            continue
+        tok_at = stream[idx][1]
+        is_u = bool(tok_at and tok_at.underline)
+        is_b = bool(tok_at and tok_at.bold)
+        if not (is_b or is_u or idx == 0 or plain[idx - 1] == "\t"):
+            continue
+        matches.append((m.start(1), m.end(), letter, is_u))
 
-    sub_tokens: List[Token] = []
-    buf = []
-    buf_style = None
-    for ch, tok in stream[content_start:]:
-        if ch == "\ufffc" and tok is not None:
-            if buf:
-                sub_tokens.append(Token("text", "".join(buf), *buf_style))
-                buf = []
-                buf_style = None
-            sub_tokens.append(tok)
-        elif ch == "\t":
-            if buf:
-                sub_tokens.append(Token("text", "".join(buf), *buf_style))
-                buf = []
-                buf_style = None
-            sub_tokens.append(Token("tab", "\t"))
-        elif tok is not None:
-            style = (tok.underline, tok.bold, tok.italic)
-            if buf_style is not None and buf_style != style:
-                sub_tokens.append(Token("text", "".join(buf), *buf_style))
-                buf = []
-            buf.append(ch)
-            buf_style = style
-    if buf and buf_style is not None:
-        sub_tokens.append(Token("text", "".join(buf), *buf_style))
-    return (letter, is_u, sub_tokens)
+    if not matches:
+        return []
+
+    valid = []
+    expected_order = {"a": 0, "b": 1, "c": 2, "d": 3}
+    last_ord = -1
+    for m in matches:
+        ord_v = expected_order[m[2]]
+        if ord_v > last_ord:
+            valid.append(m)
+            last_ord = ord_v
+
+    if not valid:
+        return []
+
+    results: List[Tuple[str, bool, List[Token]]] = []
+    for idx_m, (l_start, content_start, letter, is_u) in enumerate(valid):
+        end_pos = valid[idx_m + 1][0] if idx_m + 1 < len(valid) else len(stream)
+        results.append((letter, is_u, _stream_to_tokens(stream[content_start:end_pos])))
+    return results
+
+
+def _split_stem_and_trailing_options(
+    tokens: List[Token], part: int
+) -> Tuple[List[Token], List[Tuple[str, bool, List[Token]]]]:
+    """
+    TRONDE splitStemAndTrailingOptions parity:
+    If a stem paragraph ends with inline options (e.g. '... tính giá trị: A. 1 B. 2'),
+    split into (stem_tokens, options_list).
+    """
+    if part not in (1, 2):
+        return (tokens, [])
+    stream = _tokens_to_stream(tokens)
+    plain = "".join(ch for ch, _ in stream)
+    if part == 1:
+        pat = re.compile(r"(?:(?<=[\t\s.:?\ufffc]))(A)\s*\.(?:\s|\t|(?=\ufffc)|(?=\S))")
+    else:
+        pat = re.compile(r"(?:(?<=[\t\s.:?\ufffc]))(a)\s*\)(?:\s|\t|(?=\ufffc)|(?=\S))")
+
+    for m in pat.finditer(plain):
+        idx = m.start(1)
+        if idx <= 2:
+            continue
+        if plain[idx - 1].isalpha():
+            continue
+        tok_at = stream[idx][1]
+        is_styled = bool(tok_at and (tok_at.bold or tok_at.underline))
+        after_tab = plain[idx - 1] == "\t"
+        if not (is_styled or after_tab):
+            continue
+        prefix_toks = _stream_to_tokens(stream[:idx])
+        suffix_toks = _stream_to_tokens(stream[idx:])
+        opts = _split_part1_options(suffix_toks) if part == 1 else _split_part2_items(suffix_toks)
+        if opts:
+            return (prefix_toks, opts)
+    return (tokens, [])
 
 
 def _strip_prefix_from_tokens(tokens: List[Token], regex: str) -> List[Token]:
-    """Strip a regex prefix (like 'Câu 12.') from the leading text tokens."""
-    stream: List[Tuple[str, Optional[Token]]] = []
-    for tok in tokens:
-        if tok.kind == "text":
-            for ch in tok.value:
-                stream.append((ch, tok))
-        else:
-            stream.append(("\ufffc", tok))
+    """Remove a leading regex match (like 'Câu 1.' or 'Lời giải:') from a Token list."""
+    stream = _tokens_to_stream(tokens)
     plain = "".join(ch for ch, _ in stream)
-    m = re.match(regex, plain)
+    m = re.match(regex, plain, flags=re.IGNORECASE)
     if not m:
         return tokens
-    cut = m.end()
-    out: List[Token] = []
-    buf = []
-    buf_style = None
-    for ch, tok in stream[cut:]:
-        if ch == "\ufffc" and tok is not None:
-            if buf:
-                out.append(Token("text", "".join(buf), *buf_style))
-                buf = []
-                buf_style = None
-            out.append(tok)
-        elif tok is not None:
-            style = (tok.underline, tok.bold, tok.italic)
-            if buf_style is not None and buf_style != style:
-                out.append(Token("text", "".join(buf), *buf_style))
-                buf = []
-            buf.append(ch)
-            buf_style = style
-    if buf and buf_style is not None:
-        out.append(Token("text", "".join(buf), *buf_style))
-    return out
+    return _stream_to_tokens(stream[m.end():])
+
+
+def _extract_short_answer(raw_line: str) -> Optional[str]:
+    """
+    TRONDE extractShortAnswer parity:
+    Accepts Đáp án / Đáp số / Trả lời / Trả lời ngắn / Đ/A / ĐS / DA / KEY / KQ / Kết quả with ':' or '='.
+    Normalizes minus signs and spaces around decimals.
+    """
+    s = str(raw_line or "").strip()
+    m_sep = re.search(r"[:=]", s)
+    if not m_sep or m_sep.start() <= 0:
+        return None
+    label_norm = _normalize_vi_ascii(s[: m_sep.start()])
+    if not re.match(
+        r"^(?:DAP\s*(?:AN|SO)(?:\s*TRA\s*LOI\s*NGAN)?|TRA\s*LOI(?:\s*NGAN)?|D\s*/\s*A|DS|DA|KEY|KQ|KET\s*QUA)$",
+        label_norm,
+    ):
+        return None
+    val = s[m_sep.end():].strip().strip("$").strip()
+    val = re.sub(r"\.$", "", val).strip()
+    val = re.sub(r"[−–—]", "-", val)
+    val = re.sub(r"(-)\s+(?=\d)", r"\1", val)
+    val = re.sub(r"(\d)\s*([,.])\s*(?=\d)", r"\1\2", val)
+    return val if val else None
+
+
+def _table_has_visible_borders(tbl: ET.Element) -> bool:
+    tblPr = tbl.find(f"{W_NS}tblPr")
+    if tblPr is None:
+        return True
+    borders = tblPr.find(f"{W_NS}tblBorders")
+    if borders is None:
+        return True
+    visible = 0
+    for side in borders:
+        val = side.attrib.get(f"{W_NS}val", "single").lower()
+        if val not in ("none", "nil"):
+            visible += 1
+    return visible > 0
+
+
+def _parse_table_element(
+    tbl: ET.Element,
+    part: int,
+    rels: Dict[str, str],
+    media_map: Dict[str, Dict[str, Any]],
+) -> Tuple[Optional[List[Tuple[str, bool, List[Token]]]], str]:
+    """
+    TRONDE extractOptionsFromTableInBrowser parity + HTML data table rendering:
+    - If part in (1, 2) and table cells contain >= 2 distinct option labels (A-D or a-d),
+      extract them as structured options.
+    - Otherwise render the Word table as clean HTML (<div class="lb-doc-table-wrap"><table class="lb-doc-table">...).
+    """
+    rows = tbl.findall(f"{W_NS}tr")
+    if not rows:
+        return (None, "")
+
+    # 1. Try option extraction for Part I / Part II
+    if part in (1, 2):
+        extracted: List[Tuple[str, bool, List[Token]]] = []
+        seen_labels = set()
+        for tr in rows:
+            for tc in tr.findall(f"{W_NS}tc"):
+                cell_tokens: List[Token] = []
+                for p in tc.findall(f"{W_NS}p"):
+                    ptoks = _extract_paragraph_tokens(p, rels, media_map)
+                    if ptoks:
+                        if cell_tokens:
+                            cell_tokens.append(Token("br", "<br>"))
+                        cell_tokens.extend(ptoks)
+                if not cell_tokens:
+                    continue
+                opts = _split_part1_options(cell_tokens) if part == 1 else _split_part2_items(cell_tokens)
+                for letter, is_u, otoks in opts:
+                    if letter not in seen_labels:
+                        seen_labels.add(letter)
+                        extracted.append((letter, is_u, otoks))
+        if len(extracted) >= 2:
+            return (extracted, "")
+
+    # 2. Render as HTML table (data table or layout table)
+    is_bordered = _table_has_visible_borders(tbl)
+    cls = "lb-doc-table" if is_bordered else "lb-doc-table is-layout"
+    tr_html_list: List[str] = []
+    for r_idx, tr in enumerate(rows):
+        td_html_list: List[str] = []
+        for tc in tr.findall(f"{W_NS}tc"):
+            tcPr = tc.find(f"{W_NS}tcPr")
+            colspan_attr = ""
+            if tcPr is not None:
+                gs = tcPr.find(f"{W_NS}gridSpan")
+                if gs is not None:
+                    span_val = gs.attrib.get(f"{W_NS}val", "1")
+                    if span_val.isdigit() and int(span_val) > 1:
+                        colspan_attr = f' colspan="{span_val}"'
+            cell_parts: List[str] = []
+            for p in tc.findall(f"{W_NS}p"):
+                ptoks = _extract_paragraph_tokens(p, rels, media_map)
+                phtml = _tokens_to_html(ptoks)
+                if phtml:
+                    cell_parts.append(phtml)
+            cell_content = "<br>".join(cell_parts)
+            tag = "th" if (is_bordered and r_idx == 0) else "td"
+            td_html_list.append(f"<{tag}{colspan_attr}>{cell_content}</{tag}>")
+        if td_html_list:
+            tr_html_list.append("<tr>" + "".join(td_html_list) + "</tr>")
+
+    if not tr_html_list:
+        return (None, "")
+    table_html = f'<div class="lb-doc-table-wrap"><table class="{cls}"><tbody>' + "".join(tr_html_list) + "</tbody></table></div>"
+    return (None, table_html)
 
 
 def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[str, Any]:
     """
-    Parse a TRONDE-standard .docx file into structured exam JSON + answer key.
+    Parse a TRONDE-standard .docx file into structured exam JSON + answer key + warnings.
+    Synchronized with TRONDE VB v2.0 Word parser rules.
     """
     with zipfile.ZipFile(io.BytesIO(docx_bytes)) as zf:
         rels_xml = zf.read("word/_rels/document.xml.rels")
@@ -732,124 +921,253 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
     questions_p1: List[Dict[str, Any]] = []
     questions_p2: List[Dict[str, Any]] = []
     questions_p3: List[Dict[str, Any]] = []
+    warnings: List[str] = []
 
     current_part = 1
     current_q: Optional[Dict[str, Any]] = None
+    last_opt_key: Optional[str] = None
     in_solution = False
 
     def _flush_question():
-        nonlocal current_q, in_solution
+        nonlocal current_q, last_opt_key, in_solution
         if current_q is None:
             return
         q = current_q
         current_q = None
+        last_opt_key = None
         in_solution = False
+
         if q["part"] == 1:
+            if len(q["options"]) < 2:
+                warnings.append(f"Phần I - Câu {q['number']}: Chỉ nhận diện được {len(q['options'])} phương án A/B/C/D.")
+            elif not q["answer"]:
+                warnings.append(f"Phần I - Câu {q['number']}: Chưa gạch chân đáp án đúng.")
             questions_p1.append(q)
         elif q["part"] == 2:
+            if len(q["options"]) < 4:
+                warnings.append(f"Phần II - Câu {q['number']}: Chỉ nhận diện được {len(q['options'])}/4 ý a/b/c/d.")
             questions_p2.append(q)
         elif q["part"] == 3:
+            if not q["answer"] and q.get("_stem_ul_chunks"):
+                q["answer"] = "".join(q["_stem_ul_chunks"]).strip()
+            if not q["answer"]:
+                warnings.append(f"Phần III - Câu {q['number']}: Chưa tìm thấy dòng Đáp án.")
+            q.pop("_stem_ul_chunks", None)
             questions_p3.append(q)
 
-    re_part = re.compile(r"^\s*PHẦN\s+(I{1,3}|1|2|3)\b", re.IGNORECASE)
+    # Exact TRONDE VB v2.0 normalized Vietnamese patterns
+    re_part1 = re.compile(r"^(?:PHAN\s*(?:I|1)(?:\b|[\.:\)])|(?:I|1)\s*[\.:\)]\s*(?:PHAN\b|CAU\s+TRAC\s+NGHIEM|TRAC\s+NGHIEM))")
+    re_part2 = re.compile(r"^(?:PHAN\s*(?:II|2)(?:\b|[\.:\)])|(?:II|2)\s*[\.:\)]\s*(?:PHAN\b|CAU\s+TRAC\s+NGHIEM|TRAC\s+NGHIEM))")
+    re_part3 = re.compile(r"^(?:PHAN\s*(?:III|3)(?:\b|[\.:\)])|(?:III|3)\s*[\.:\)]\s*(?:PHAN\b|CAU\s+TRAC\s+NGHIEM|TRAC\s+NGHIEM))")
+    re_part4 = re.compile(r"^(?:PHAN\s*(?:IV|4)(?:\b|[\.:\)])|(?:IV|4)\s*[\.:\)]\s*(?:PHAN\b|TU\s+LUAN|CAU\s+HOI\s+TU\s+LUAN)|(?:A|B)\s*[\.:\)]\s*(?:PHAN\s+)?TU\s+LUAN\b)")
+    re_end = re.compile(r"^[-—–_=\*]{2,}\s*HET\s*[-—–_=\*]{2,}")
     re_pts = re.compile(r"\(\s*(\d+(?:[.,]\d+)?)\s*điểm\s*\)", re.IGNORECASE)
-    re_q = re.compile(r"^\s*Câu\s+(\d+)\s*[:.]\s*", re.IGNORECASE)
-    re_sol = re.compile(r"^\s*(Lời\s+giải|Hướng\s+dẫn\s+giải)\s*[:.]?", re.IGNORECASE)
-    re_ans_p3 = re.compile(r"^\s*(?:Đáp\s*án|Key|KQ|Kết\s*quả)\s*[:.]\s*(.+)$", re.IGNORECASE)
+    re_q = re.compile(r"^\s*(?:C(?:â|a[\u0300-\u036f]*)u|Question|B(?:à|a[\u0300-\u036f]*)i)\s*(\d+)\s*(?:\([^)]*\))?\s*[\.:\)]\s*", re.IGNORECASE)
+    re_sol = re.compile(r"^(?:LOI\s*GIAI|HUONG\s*DAN\s*GIAI|HDG|LG)\s*(?:[:.\-]|$)|^GIAI\s*[:.]\s*")
+    re_sol_strip = r"^\s*(?:Lời\s*giải|Hướng\s*dẫn\s*giải|HDG|LG|Giải)\s*[:.\-]?\s*"
 
+    stop_all = False
     for el in body:
-        if _local(el.tag) != "p":
-            continue
-        tokens = _extract_paragraph_tokens(el, rels, media_map)
-        plain = _tokens_to_plain(tokens).strip()
-        if not plain and not any(t.kind == "img" for t in tokens):
-            continue
-
-        # 1. Check PHẦN header
-        m_part = re_part.match(plain)
-        if m_part:
-            _flush_question()
-            p_raw = m_part.group(1).upper()
-            current_part = {"I": 1, "1": 1, "II": 2, "2": 2, "III": 3, "3": 3}[p_raw]
-            parts_meta[current_part] = plain
-            m_pts = re_pts.search(plain)
-            if m_pts:
-                try:
-                    part_points[current_part] = float(m_pts.group(1).replace(",", "."))
-                except ValueError:
-                    pass
+        if stop_all:
+            break
+        tag_name = _local(el.tag)
+        if tag_name == "sectPr":
             continue
 
-        # 2. Check Câu N.
-        m_q = re_q.match(plain)
-        if m_q:
-            _flush_question()
-            q_num = int(m_q.group(1))
-            stem_tokens = _strip_prefix_from_tokens(tokens, r"^\s*Câu\s+\d+\s*[:.]\s*")
-            current_q = {
-                "id": f"p{current_part}_q{q_num}",
-                "part": current_part,
-                "number": q_num,
-                "stem_html": _tokens_to_html(stem_tokens),
-                "options": {},      # Part I: {"A": html, ...} | Part II: {"a": html, ...}
-                "answer": None,     # Part I: "A" | Part II: {"a": True/False, ...} | Part III: "1,06"
-                "solution_html": "",
-            }
-            if current_part == 2:
-                current_q["answer"] = {}
-            in_solution = False
-            continue
-
-        if current_q is None:
-            continue
-
-        # 3. Check Lời giải block
-        if re_sol.match(plain):
-            in_solution = True
-            sol_tokens = _strip_prefix_from_tokens(tokens, r"^\s*(?:Lời\s+giải|Hướng\s+dẫn\s+giải)\s*[:.]?\s*")
-            sol_html = _tokens_to_html(sol_tokens)
-            if sol_html:
-                current_q["solution_html"] += f"<p>{sol_html}</p>"
-            continue
-
-        # 4. Check Part III "Đáp án: ..." line
-        if current_part == 3:
-            m_ans = re_ans_p3.match(plain)
-            if m_ans:
-                ans_val = m_ans.group(1).strip().strip("$").strip()
-                current_q["answer"] = ans_val
+        # Handle Word Tables (<w:tbl>)
+        if tag_name == "tbl":
+            if current_part == 4 or current_q is None:
                 continue
-
-        if in_solution:
-            current_q["solution_html"] += f"<p>{_tokens_to_html(tokens)}</p>"
-            continue
-
-        # 5. Part I options (A. B. C. D.)
-        if current_part == 1:
-            opts = _split_part1_options(tokens)
-            if opts:
-                for letter, is_u, opt_tokens in opts:
-                    current_q["options"][letter] = _tokens_to_html(opt_tokens)
-                    if is_u:
+            tbl_opts, tbl_html = _parse_table_element(el, current_part, rels, media_map)
+            if in_solution:
+                if tbl_html:
+                    current_q["solution_html"] += tbl_html
+                continue
+            if tbl_opts and current_part in (1, 2):
+                for letter, is_u, otoks in tbl_opts:
+                    current_q["options"][letter] = _tokens_to_html(otoks)
+                    last_opt_key = letter
+                    if current_part == 1 and is_u:
                         current_q["answer"] = letter
+                    elif current_part == 2:
+                        current_q["answer"][letter] = bool(is_u)
+            elif tbl_html:
+                if last_opt_key and last_opt_key in current_q["options"]:
+                    current_q["options"][last_opt_key] += tbl_html
+                else:
+                    current_q["stem_html"] += tbl_html
+            continue
+
+        if tag_name != "p":
+            continue
+
+        raw_tokens = _extract_paragraph_tokens(el, rels, media_map)
+        sub_token_lists = _split_tokens_on_line_breaks(raw_tokens, current_part)
+
+        for tokens in sub_token_lists:
+            plain = _tokens_to_plain(tokens).strip()
+            if not plain and not any(t.kind == "img" for t in tokens):
+                continue
+            norm = _normalize_vi_ascii(plain)
+
+            # Stop at --- HẾT ---
+            if re_end.match(norm):
+                stop_all = True
+                break
+
+            # 1. Check PHẦN I / II / III / IV headers
+            new_part = None
+            if re_part4.match(norm):
+                new_part = 4
+            elif re_part3.match(norm):
+                new_part = 3
+            elif re_part2.match(norm):
+                new_part = 2
+            elif re_part1.match(norm):
+                new_part = 1
+
+            if new_part is not None:
+                _flush_question()
+                current_part = new_part
+                if new_part in (1, 2, 3):
+                    parts_meta[current_part] = plain
+                    m_pts = re_pts.search(plain)
+                    if m_pts:
+                        try:
+                            part_points[current_part] = float(m_pts.group(1).replace(",", "."))
+                        except ValueError:
+                            pass
                 continue
 
-        # 6. Part II items (a) b) c) d))
-        if current_part == 2:
-            item = _detect_part2_item(tokens)
-            if item:
-                letter, is_u, item_tokens = item
-                current_q["options"][letter] = _tokens_to_html(item_tokens)
-                current_q["answer"][letter] = bool(is_u)
+            if current_part == 4:
                 continue
 
-        # 7. Otherwise append continuation paragraph (including standalone figure images) to stem
-        frag = _tokens_to_html(tokens)
-        if frag:
-            if current_q["stem_html"]:
-                current_q["stem_html"] += f"<p>{frag}</p>"
-            else:
-                current_q["stem_html"] = frag
+            # 2. Check Câu N. / Bài N. / Question N.
+            m_q = re_q.match(plain)
+            if m_q:
+                _flush_question()
+                q_num = int(m_q.group(1))
+                stem_tokens = _strip_prefix_from_tokens(tokens, re_q.pattern)
+                trailing_opts: List[Tuple[str, bool, List[Token]]] = []
+                if current_part in (1, 2):
+                    stem_tokens, trailing_opts = _split_stem_and_trailing_options(stem_tokens, current_part)
+
+                ul_chunks: List[str] = []
+                if current_part == 3:
+                    for t in stem_tokens:
+                        if t.kind == "text" and t.underline and t.value.strip():
+                            ul_chunks.append(t.value.strip())
+
+                current_q = {
+                    "id": f"p{current_part}_q{q_num}",
+                    "part": current_part,
+                    "number": q_num,
+                    "stem_html": _tokens_to_html(stem_tokens),
+                    "options": {},
+                    "answer": {} if current_part == 2 else None,
+                    "solution_html": "",
+                    "_stem_ul_chunks": ul_chunks,
+                }
+                last_opt_key = None
+                in_solution = False
+                for letter, is_u, otoks in trailing_opts:
+                    current_q["options"][letter] = _tokens_to_html(otoks)
+                    last_opt_key = letter
+                    if current_part == 1 and is_u:
+                        current_q["answer"] = letter
+                    elif current_part == 2:
+                        current_q["answer"][letter] = bool(is_u)
+                continue
+
+            if current_q is None:
+                continue
+
+            # 3. Check Lời giải / Hướng dẫn giải / HDG / LG / Giải:
+            if re_sol.match(norm):
+                in_solution = True
+                last_opt_key = None
+                sol_tokens = _strip_prefix_from_tokens(tokens, re_sol_strip)
+                sol_plain = _tokens_to_plain(sol_tokens).strip()
+                if current_part == 3 and not current_q["answer"] and sol_plain:
+                    sa_inline = _extract_short_answer(sol_plain)
+                    if sa_inline is not None:
+                        current_q["answer"] = sa_inline
+                sol_html = _tokens_to_html(sol_tokens)
+                if sol_html:
+                    current_q["solution_html"] += f"<p>{sol_html}</p>"
+                continue
+
+            if in_solution:
+                if current_part == 3 and not current_q["answer"]:
+                    sa_in_sol = _extract_short_answer(plain)
+                    if sa_in_sol is not None:
+                        current_q["answer"] = sa_in_sol
+                current_q["solution_html"] += f"<p>{_tokens_to_html(tokens)}</p>"
+                continue
+
+            # 4. Part III short answer line (outside solution)
+            if current_part == 3:
+                sa_val = _extract_short_answer(plain)
+                if sa_val is not None:
+                    current_q["answer"] = sa_val
+                    continue
+                for t in tokens:
+                    if t.kind == "text" and t.underline and t.value.strip():
+                        current_q["_stem_ul_chunks"].append(t.value.strip())
+
+            # 5. Part I options (A. B. C. D.)
+            if current_part == 1:
+                opts = _split_part1_options(tokens)
+                if opts:
+                    for letter, is_u, opt_tokens in opts:
+                        current_q["options"][letter] = _tokens_to_html(opt_tokens)
+                        last_opt_key = letter
+                        if is_u:
+                            current_q["answer"] = letter
+                    continue
+                if not current_q["options"]:
+                    stem_t, tr_opts = _split_stem_and_trailing_options(tokens, 1)
+                    if tr_opts:
+                        frag = _tokens_to_html(stem_t)
+                        if frag:
+                            current_q["stem_html"] = f"{current_q['stem_html']}<p>{frag}</p>" if current_q["stem_html"] else frag
+                        for letter, is_u, otoks in tr_opts:
+                            current_q["options"][letter] = _tokens_to_html(otoks)
+                            last_opt_key = letter
+                            if is_u:
+                                current_q["answer"] = letter
+                        continue
+
+            # 6. Part II items (a) b) c) d))
+            if current_part == 2:
+                items = _split_part2_items(tokens)
+                if items:
+                    for letter, is_u, item_tokens in items:
+                        current_q["options"][letter] = _tokens_to_html(item_tokens)
+                        current_q["answer"][letter] = bool(is_u)
+                        last_opt_key = letter
+                    continue
+                if not current_q["options"]:
+                    stem_t, tr_opts = _split_stem_and_trailing_options(tokens, 2)
+                    if tr_opts:
+                        frag = _tokens_to_html(stem_t)
+                        if frag:
+                            current_q["stem_html"] = f"{current_q['stem_html']}<p>{frag}</p>" if current_q["stem_html"] else frag
+                        for letter, is_u, otoks in tr_opts:
+                            current_q["options"][letter] = _tokens_to_html(otoks)
+                            current_q["answer"][letter] = bool(is_u)
+                            last_opt_key = letter
+                        continue
+
+            # 7. Continuation paragraph: attach to last option if options already started, else to stem
+            frag = _tokens_to_html(tokens)
+            if frag:
+                if last_opt_key and last_opt_key in current_q["options"]:
+                    current_q["options"][last_opt_key] += f"<br>{frag}"
+                elif current_q["stem_html"]:
+                    current_q["stem_html"] += f"<p>{frag}</p>"
+                else:
+                    current_q["stem_html"] = frag
 
     _flush_question()
 
@@ -875,7 +1193,6 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
         if q["part"] == 1:
             answer_key["part1"][q["id"]] = q["answer"] or ""
         elif q["part"] == 2:
-            # Ensure a, b, c, d all exist with default False if not underlined
             ans_map = {}
             for k in ("a", "b", "c", "d"):
                 if k in q["options"]:
@@ -901,6 +1218,7 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
         "questions": student_questions,
         "answer_key": answer_key,
         "solutions": solutions,
+        "warnings": warnings,
         "stats": {
             "omml_count": len(root.findall(".//m:oMath", NS)),
             "media_count": len(media_map),

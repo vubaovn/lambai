@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d38");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d39");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -381,11 +381,18 @@
     const c = parsedExam.counts;
     const sc = parsedExam.scoring;
     const solCount = Object.keys(parsedExam.solutions || {}).length;
+    const warns = Array.isArray(parsedExam.warnings) ? parsedExam.warnings : [];
+    const warnHtml = warns.length
+      ? `<div class="lb-parse-warnings"><strong><i class="fas fa-exclamation-triangle"></i> Lưu ý định dạng đề (${warns.length}):</strong><ul>` +
+        warns.map((w) => `<li>${escHtml(w)}</li>`).join("") +
+        `</ul></div>`
+      : ``;
     els.parsedSummary.innerHTML =
       `Đã đọc thành công <b>${c.total}</b> câu (Phần I: ${c.part1}, Phần II: ${c.part2}, Phần III: ${c.part3}) · ` +
       `${parsedExam.stats.omml_count} công thức toán · ${parsedExam.stats.media_count} hình ảnh · ` +
       `Lời giải: <b>${solCount}/${c.total}</b> câu · Tổng điểm: <b>${sc.max_score}</b>` +
       (solCount > 0 ? ` <button type="button" id="btnTogglePreviewSol" class="lb-btn lb-btn-sm" style="margin-left:6px;">Xem trước lời giải</button>` : ``) +
+      warnHtml +
       `<div id="previewSolBox" class="lb-preview-sol-box hidden"></div>`;
     const tBtn = document.getElementById("btnTogglePreviewSol");
     if (tBtn) {
