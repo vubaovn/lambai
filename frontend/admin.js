@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d39");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d41");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -141,13 +141,23 @@
     btnSaveExamEdit: document.getElementById("btnSaveExamEdit"),
   };
 
+  function _friendlyErrorMsg(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/\b(is not defined|Cannot read properties|Cannot set properties|Unexpected token|Failed to fetch|NetworkError|Load failed|AbortError|JSON\.parse)\b/i.test(s)) {
+      return "Có lỗi xử lý hoặc mất kết nối tạm thời trên trình duyệt. Vui lòng nhấn Ctrl + F5 để tải lại trang và thử lại.";
+    }
+    return s;
+  }
+
   function setBanner(msg, type) {
-    if (!msg) {
+    const cleanMsg = type === "err" ? _friendlyErrorMsg(msg) : msg;
+    if (!cleanMsg) {
       els.banner.classList.add("hidden");
       return;
     }
     els.banner.className = `lb-banner lb-banner-${type || "info"} no-print`;
-    els.banner.textContent = msg;
+    els.banner.textContent = cleanMsg;
   }
 
   function escapeHtml(s) {
@@ -347,7 +357,12 @@
       setBanner("", "info");
       renderParsedPreview();
     } catch (err) {
-      setBanner(err.message, "err");
+      const rawMsg = (err && err.message) ? String(err.message) : "";
+      const isRawJsErr = err instanceof ReferenceError || err instanceof TypeError || err instanceof SyntaxError || /\b(is not defined|Cannot read properties|Unexpected token|Failed to fetch)\b/i.test(rawMsg);
+      const uiMsg = isRawJsErr
+        ? "Có lỗi xử lý trên trình duyệt khi đọc đề thi. Vui lòng nhấn Ctrl + F5 để tải lại trang và thử lại."
+        : (rawMsg || "Không thể đọc tệp đề thi. Vui lòng kiểm tra lại định dạng .docx.");
+      setBanner(uiMsg, "err");
     } finally {
       els.btnParseDocx.disabled = false;
     }
@@ -376,7 +391,11 @@
   });
 
   function renderParsedPreview() {
-    els.parsedBox.classList.remove("hidden");
+    if (!parsedExam || !parsedExam.counts || !parsedExam.scoring) {
+      els.parsedBox.classList.add("hidden");
+      setBanner("Dữ liệu đề thi trả về chưa đầy đủ. Vui lòng kiểm tra lại tệp .docx và thử lại.", "err");
+      return;
+    }
     els.publishedLinkBox.classList.add("hidden");
     const c = parsedExam.counts;
     const sc = parsedExam.scoring;
@@ -384,7 +403,7 @@
     const warns = Array.isArray(parsedExam.warnings) ? parsedExam.warnings : [];
     const warnHtml = warns.length
       ? `<div class="lb-parse-warnings"><strong><i class="fas fa-exclamation-triangle"></i> Lưu ý định dạng đề (${warns.length}):</strong><ul>` +
-        warns.map((w) => `<li>${escHtml(w)}</li>`).join("") +
+        warns.map((w) => `<li>${escapeHtml(w)}</li>`).join("") +
         `</ul></div>`
       : ``;
     els.parsedSummary.innerHTML =
@@ -441,6 +460,7 @@
     updateScorePreview();
 
     renderKeyEditorBox();
+    els.parsedBox.classList.remove("hidden");
   }
 
   function countParsedKeyStatus() {

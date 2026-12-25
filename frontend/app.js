@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d39");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d41");
   API.initEcoNav();
 
   const els = {
@@ -48,13 +48,23 @@
   let remainingSec = 0;
   let lastLookupUrl = "";
 
+  function _friendlyErrorMsg(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/\b(is not defined|Cannot read properties|Cannot set properties|Unexpected token|Failed to fetch|NetworkError|Load failed|AbortError|JSON\.parse)\b/i.test(s)) {
+      return "Có lỗi xử lý hoặc mất kết nối tạm thời. Vui lòng tải lại trang và thử lại.";
+    }
+    return s;
+  }
+
   function setBanner(msg, type) {
-    if (!msg) {
+    const cleanMsg = type === "err" ? _friendlyErrorMsg(msg) : msg;
+    if (!cleanMsg) {
       els.banner.classList.add("hidden");
       return;
     }
     els.banner.className = `lb-banner lb-banner-${type || "info"}`;
-    els.banner.textContent = msg;
+    els.banner.textContent = cleanMsg;
   }
 
   function setMobileBubbleDrawer(isOpen) {
