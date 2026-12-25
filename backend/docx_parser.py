@@ -1049,7 +1049,7 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
     in_answer_key_section = False
     ans_key_part = 0
     ext_keys: Dict[int, Dict[int, Any]] = {1: {}, 2: {}, 3: {}}
-    re_ans_section_hdr = re.compile(r"^(?:DAP\s*AN|BANG\s*DAP\s*AN|HUONG\s*DAN\s*CHAM)\s*[:.]?$")
+    re_ans_section_hdr = re.compile(r"^(?:DAP\s*AN(?:\s+(?:VA\s+HUONG\s*DAN\s*CHAM|DE\s+THI|CHI\s+TIET|THAM\s+KHAO))?|BANG\s*DAP\s*AN(?:\s+\S+){0,4}|HUONG\s*DAN\s*CHAM(?:\s+\S+){0,4})\s*[:.]?$")
 
     def _flush_question():
         nonlocal current_q, last_opt_key, in_solution
@@ -1089,10 +1089,8 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
     re_sol = re.compile(r"^(?:LOI\s*GIAI|HUONG\s*DAN\s*GIAI|HDG|LG)\s*(?:[:.\-]|$)|^GIAI\s*[:.]\s*")
     re_sol_strip = r"^\s*(?:Lời\s*giải|Hướng\s*dẫn\s*giải|HDG|LG|Giải)\s*[:.\-]?\s*"
 
-    stop_all = False
+    past_end = False
     for el in body:
-        if stop_all:
-            break
         tag_name = _local(el.tag)
         if tag_name == "sectPr":
             continue
@@ -1102,7 +1100,7 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
             if in_answer_key_section:
                 _extract_answer_key_from_table(el, ans_key_part, ext_keys)
                 continue
-            if current_part == 4 or current_q is None:
+            if past_end or current_part == 4 or current_q is None:
                 continue
             tbl_opts, tbl_html = _parse_table_element(el, current_part, rels, media_map)
             if in_solution:
@@ -1136,15 +1134,11 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
                 continue
             norm = _normalize_vi_ascii(plain)
 
-            # Stop at --- HẾT ---
-            if re_end.match(norm):
-                stop_all = True
-                break
-
-            # Detect standalone end-of-document "Đáp án:" / "Bảng đáp án:" section
+            # Detect standalone end-of-document "Đáp án:" / "Bảng đáp án:" section (even after --- HẾT ---)
             if not in_answer_key_section and re_ans_section_hdr.match(norm) and (questions_p1 or questions_p2 or questions_p3 or current_q):
                 _flush_question()
                 in_answer_key_section = True
+                past_end = False
                 ans_key_part = 0
                 continue
 
@@ -1155,6 +1149,15 @@ def parse_tronde_docx(docx_bytes: bytes, filename: str = "de_thi.docx") -> Dict[
                     ans_key_part = 2
                 elif re_part1.match(norm):
                     ans_key_part = 1
+                continue
+
+            # Stop parsing questions at --- HẾT --- (still allow an Answer Key section below it)
+            if re_end.match(norm):
+                _flush_question()
+                past_end = True
+                continue
+
+            if past_end:
                 continue
 
             # 1. Check PHẦN I / II / III / IV headers

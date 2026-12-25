@@ -900,7 +900,7 @@ main#top .vb-card h3 {
   box-shadow: 0 0 0 2px rgba(80, 0, 255, 0.14);
 }
 
-/* === BẢNG SỐ LIỆU WORD TRONG ĐỀ / LỜI GIẢI & CẢNH BÁO TÁCH ĐỀ TRONDE (v1.0-b1-d41) === */
+/* === BẢNG SỐ LIỆU WORD TRONG ĐỀ / LỜI GIẢI & CẢNH BÁO TÁCH ĐỀ TRONDE (v1.0-b1-d43) === */
 .lb-doc-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -953,6 +953,8 @@ main#top .vb-card h3 {
 .lb-parse-warnings li {
   margin: 2px 0;
 }
+
+.lb-print-page { padding: 12px 0; }
 
 /* === RESPONSIVE & CHẾ ĐỘ TẬP TRUNG THI DI ĐỘNG (<= 900PX — CHỈ ẨN TOPBAR/HEADER KHI ĐANG LÀM BÀI) === */
 @media (max-width: 900px) {
@@ -1194,7 +1196,7 @@ main#top .vb-card h3 {
   body { background: #ffffff; }
   .vb-container { max-width: 100%; margin: 0; padding: 0; }
   .vb-card { border: none; box-shadow: none; background: #ffffff; padding: 0; }
-  .lb-print-page { page-break-after: always; }
+  .lb-print-page { page-break-after: always; padding: 0; }
 }
 
 

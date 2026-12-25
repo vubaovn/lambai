@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d41");
+  API.initVersionPill("LÀM BÀI VB", "v1.0-b1-d43");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -893,7 +893,7 @@
 
   function buildStudentSheetHtml(exam, sub) {
     const det = sub.grading.details || {};
-    let html = `<div class="lb-print-page" style="padding:12px 0;">`;
+    let html = `<div class="lb-print-page">`;
     html += `<h3 style="margin:0 0 6px;">PHIẾU KẾT QUẢ BÀI LÀM${exam.subject ? " — MÔN " + escapeHtml(exam.subject).toUpperCase() : ""} — ${escapeHtml(exam.title)}</h3>`;
     const _st = formatDateTimeVN(getStartedIso(sub.submitted_at, sub.duration_sec));
     const _et = formatDateTimeVN(sub.submitted_at);
