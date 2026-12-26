@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Dual-Route API Client (v1.0-b1-d43)
+ * Làm Bài VB — Dual-Route API Client (v1.0-b1-d44)
  */
 (function (global) {
   "use strict";

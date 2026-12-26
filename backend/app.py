@@ -1,6 +1,6 @@
 """
 Làm Bài VB — Backend API (lambai-vb-api.onrender.com)
-Version: v1.0-b1-d43
+Version: v1.0-b1-d44
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from docx_parser import parse_tronde_docx
 from storage import Storage
 
-APP_VERSION = "v1.0-b1-d43"
+APP_VERSION = "v1.0-b1-d44"
 ADMIN_PIN = os.getenv("ADMIN_PIN", "123456").strip()
 TOKEN_SECRET = os.getenv("TOKEN_SECRET", f"lambai-secret-{ADMIN_PIN}").encode("utf-8")
 
