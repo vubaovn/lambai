@@ -1,0 +1,1972 @@
+(function () {
+  "use strict";
+
+  const API = window.LambaiAPI;
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d46");
+  API.initEcoNav();
+
+  const TOKEN_KEY = "lambai_admin_token_v1";
+  const ROLE_KEY = "lambai_admin_role_v1";
+  const USER_KEY = "lambai_admin_user_v1";
+  let authToken = sessionStorage.getItem(TOKEN_KEY) || "";
+  let authRole = sessionStorage.getItem(ROLE_KEY) || "super";
+  let authUser = sessionStorage.getItem(USER_KEY) || "admin";
+  let loginMode = "teacher";
+  let parsedExam = null;
+  let activeResults = null;
+  let activeModalSub = null;
+  let allSubjects = [];
+  let teacherDefaultSubject = "";
+  let cachedExams = [];
+  let editingExamCode = "";
+
+  const els = {
+    banner: document.getElementById("adminBanner"),
+    viewLogin: document.getElementById("viewLogin"),
+    viewDashboard: document.getElementById("viewDashboard"),
+    loginModeSuper: document.getElementById("loginModeSuper"),
+    loginModeTeacher: document.getElementById("loginModeTeacher"),
+    loginBoxSuper: document.getElementById("loginBoxSuper"),
+    loginBoxTeacher: document.getElementById("loginBoxTeacher"),
+    inputPin: document.getElementById("inputPin"),
+    inputUser: document.getElementById("inputUser"),
+    inputPass: document.getElementById("inputPass"),
+    btnLogin: document.getElementById("btnLogin"),
+    btnChangePass: document.getElementById("btnChangePass"),
+    btnLogout: document.getElementById("btnLogout"),
+    userRoleBadge: document.getElementById("userRoleBadge"),
+    storageBadge: document.getElementById("storageBadge"),
+    tabBtnUpload: document.getElementById("tabBtnUpload"),
+    tabBtnManage: document.getElementById("tabBtnManage"),
+    tabBtnSuper: document.getElementById("tabBtnSuper"),
+    tabUpload: document.getElementById("tabUpload"),
+    tabManage: document.getElementById("tabManage"),
+    tabSuper: document.getElementById("tabSuper"),
+    btnSuperRefresh: document.getElementById("btnSuperRefresh"),
+    btnSuperBackup: document.getElementById("btnSuperBackup"),
+    superStatsGrid: document.getElementById("superStatsGrid"),
+    sNewName: document.getElementById("sNewName"),
+    btnCreateSubject: document.getElementById("btnCreateSubject"),
+    subjectChipList: document.getElementById("subjectChipList"),
+    subjectCountBadge: document.getElementById("subjectCountBadge"),
+    subjectDatalist: document.getElementById("subjectDatalist"),
+    tNewUser: document.getElementById("tNewUser"),
+    tNewName: document.getElementById("tNewName"),
+    tNewSubj: document.getElementById("tNewSubj"),
+    tNewPass: document.getElementById("tNewPass"),
+    btnCreateTeacher: document.getElementById("btnCreateTeacher"),
+    teacherListBody: document.getElementById("teacherListBody"),
+    cleanDays: document.getElementById("cleanDays"),
+    heavyExamsBody: document.getElementById("heavyExamsBody"),
+    inputDocx: document.getElementById("inputDocx"),
+    btnParseDocx: document.getElementById("btnParseDocx"),
+    parsedBox: document.getElementById("parsedBox"),
+    parsedSummary: document.getElementById("parsedSummary"),
+    cfgTitle: document.getElementById("cfgTitle"),
+    cfgSubject: document.getElementById("cfgSubject"),
+    cfgGrade: document.getElementById("cfgGrade"),
+    cfgCode: document.getElementById("cfgCode"),
+    cfgDuration: document.getElementById("cfgDuration"),
+    cfgResultMode: document.getElementById("cfgResultMode"),
+    cfgMaxAttempts: document.getElementById("cfgMaxAttempts"),
+    cfgShuffleQ: document.getElementById("cfgShuffleQ"),
+    cfgOpenAt: document.getElementById("cfgOpenAt"),
+    cfgCloseAt: document.getElementById("cfgCloseAt"),
+    cfgN1: document.getElementById("cfgN1"),
+    cfgN2: document.getElementById("cfgN2"),
+    cfgN3: document.getElementById("cfgN3"),
+    cfgP1: document.getElementById("cfgP1"),
+    cfgP2_1: document.getElementById("cfgP2_1"),
+    cfgP2_2: document.getElementById("cfgP2_2"),
+    cfgP2_3: document.getElementById("cfgP2_3"),
+    cfgP2_4: document.getElementById("cfgP2_4"),
+    cfgP3: document.getElementById("cfgP3"),
+    sumP1Label: document.getElementById("sumP1Label"),
+    sumP2Label: document.getElementById("sumP2Label"),
+    sumP3Label: document.getElementById("sumP3Label"),
+    sumTotalLabel: document.getElementById("sumTotalLabel"),
+    keyPreviewWrap: document.getElementById("keyPreviewWrap"),
+    keyPreviewBox: document.getElementById("keyPreviewBox"),
+    keyBoxTitle: document.getElementById("keyBoxTitle"),
+    keyStatusBadge: document.getElementById("keyStatusBadge"),
+    btnToggleKeyBox: document.getElementById("btnToggleKeyBox"),
+    btnExpandKeyBox: document.getElementById("btnExpandKeyBox"),
+    btnPublishExam: document.getElementById("btnPublishExam"),
+    publishedLinkBox: document.getElementById("publishedLinkBox"),
+    filterExamSearch: document.getElementById("filterExamSearch"),
+    filterExamGrade: document.getElementById("filterExamGrade"),
+    filterExamSubject: document.getElementById("filterExamSubject"),
+    btnRefreshExams: document.getElementById("btnRefreshExams"),
+    thOwnerCol: document.getElementById("thOwnerCol"),
+    examListBody: document.getElementById("examListBody"),
+    resultsPanel: document.getElementById("resultsPanel"),
+    resExamTitle: document.getElementById("resExamTitle"),
+    resStatsGrid: document.getElementById("resStatsGrid"),
+    filterResultClass: document.getElementById("filterResultClass"),
+    sortResultBy: document.getElementById("sortResultBy"),
+    resFilterInfo: document.getElementById("resFilterInfo"),
+    btnExportXlsx: document.getElementById("btnExportXlsx"),
+    btnPrintAll: document.getElementById("btnPrintAll"),
+    submissionsBody: document.getElementById("submissionsBody"),
+    qStatsBody: document.getElementById("qStatsBody"),
+    printSheetsContainer: document.getElementById("printSheetsContainer"),
+    subModal: document.getElementById("subModal"),
+    subModalPanel: document.getElementById("subModalPanel"),
+    subModalTitle: document.getElementById("subModalTitle"),
+    subModalBody: document.getElementById("subModalBody"),
+    btnPrintSingleSub: document.getElementById("btnPrintSingleSub"),
+    btnCloseModal: document.getElementById("btnCloseModal"),
+    btnCloseModalBottom: document.getElementById("btnCloseModalBottom"),
+    btnModalScrollTop: document.getElementById("btnModalScrollTop"),
+    passModal: document.getElementById("passModal"),
+    pwOld: document.getElementById("pwOld"),
+    pwNew: document.getElementById("pwNew"),
+    pwConfirm: document.getElementById("pwConfirm"),
+    pwMsg: document.getElementById("pwMsg"),
+    btnClosePassModal: document.getElementById("btnClosePassModal"),
+    btnCancelPassModal: document.getElementById("btnCancelPassModal"),
+    btnSavePassModal: document.getElementById("btnSavePassModal"),
+    examEditModal: document.getElementById("examEditModal"),
+    editExamTitle: document.getElementById("editExamTitle"),
+    editExamSubject: document.getElementById("editExamSubject"),
+    editExamGrade: document.getElementById("editExamGrade"),
+    editExamMaxAttempts: document.getElementById("editExamMaxAttempts"),
+    editExamShuffleQ: document.getElementById("editExamShuffleQ"),
+    editExamOpenAt: document.getElementById("editExamOpenAt"),
+    editExamCloseAt: document.getElementById("editExamCloseAt"),
+    editExamMsg: document.getElementById("editExamMsg"),
+    btnCloseExamEdit: document.getElementById("btnCloseExamEdit"),
+    btnCancelExamEdit: document.getElementById("btnCancelExamEdit"),
+    btnClearExamSchedule: document.getElementById("btnClearExamSchedule"),
+    btnSaveExamEdit: document.getElementById("btnSaveExamEdit"),
+  };
+
+  function _friendlyErrorMsg(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/\b(is not defined|Cannot read properties|Cannot set properties|Unexpected token|Failed to fetch|NetworkError|Load failed|AbortError|JSON\.parse)\b/i.test(s)) {
+      return "Có lỗi xử lý hoặc mất kết nối tạm thời trên trình duyệt. Vui lòng nhấn Ctrl + F5 để tải lại trang và thử lại.";
+    }
+    return s;
+  }
+
+  function setBanner(msg, type) {
+    const cleanMsg = type === "err" ? _friendlyErrorMsg(msg) : msg;
+    if (!cleanMsg) {
+      els.banner.classList.add("hidden");
+      return;
+    }
+    els.banner.className = `lb-banner lb-banner-${type || "info"} no-print`;
+    els.banner.textContent = cleanMsg;
+  }
+
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function authHeaders(extra) {
+    return Object.assign({ Authorization: `Bearer ${authToken}` }, extra || {});
+  }
+
+  function applyRoleUI() {
+    const isSuper = authRole === "super";
+    els.tabBtnSuper.classList.toggle("hidden", !isSuper);
+    if (els.btnChangePass) els.btnChangePass.classList.toggle("hidden", isSuper);
+    if (els.storageBadge) els.storageBadge.classList.toggle("hidden", !isSuper);
+    if (els.thOwnerCol) els.thOwnerCol.classList.toggle("hidden", !isSuper);
+    els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `Giáo viên: ${authUser}`;
+  }
+
+  function syncBodyModalLock() {
+    const anyOpen = [els.subModal, els.passModal, els.examEditModal].some((m) => m && !m.classList.contains("hidden"));
+    document.body.classList.toggle("lb-modal-open", anyOpen);
+  }
+
+  function localInputToIso(val) {
+    const s = String(val || "").trim();
+    if (!s) return "";
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toISOString().replace(/\.\d{3}Z$/, "Z");
+  }
+
+  function isoToLocalInput(isoStr) {
+    const ms = Date.parse(isoStr || "");
+    if (Number.isNaN(ms)) return "";
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fmtShortSched(isoStr) {
+    const ms = Date.parse(isoStr || "");
+    if (Number.isNaN(ms)) return "";
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function findBestSubjectMatch(rawText) {
+    const t = String(rawText || "").trim().toLowerCase();
+    if (!t || !allSubjects.length) return "";
+    const exact = allSubjects.find((s) => s.name.toLowerCase() === t);
+    if (exact) return exact.name;
+    const prefix = allSubjects.find((s) => t.startsWith(s.name.toLowerCase()) || s.name.toLowerCase().startsWith(t));
+    return prefix ? prefix.name : "";
+  }
+
+  function syncSubjectControls() {
+    const names = allSubjects.map((s) => s.name);
+    if (els.cfgSubject) {
+      const prev = els.cfgSubject.value;
+      els.cfgSubject.innerHTML = `<option value="">— Chọn môn học —</option>` +
+        names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      if (prev && names.includes(prev)) {
+        els.cfgSubject.value = prev;
+      } else {
+        const autoMatch = findBestSubjectMatch(teacherDefaultSubject);
+        if (autoMatch) els.cfgSubject.value = autoMatch;
+      }
+    }
+    if (els.filterExamSubject) {
+      const prevF = els.filterExamSubject.value;
+      const extraFromExams = cachedExams.map((e) => e.subject).filter((x) => x && !names.includes(x));
+      const allFilterNames = Array.from(new Set(names.concat(extraFromExams)));
+      els.filterExamSubject.innerHTML = `<option value="">Tất cả môn</option>` +
+        allFilterNames.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("") +
+        `<option value="__none__">Chưa gắn môn</option>`;
+      if (prevF) els.filterExamSubject.value = prevF;
+    }
+    if (els.editExamSubject) {
+      const prevE = els.editExamSubject.value;
+      els.editExamSubject.innerHTML = `<option value="">— Chọn môn học —</option>` +
+        names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      if (prevE) els.editExamSubject.value = prevE;
+    }
+    if (els.subjectDatalist) {
+      els.subjectDatalist.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+    }
+  }
+
+  async function loadSubjects() {
+    if (!authToken) return;
+    try {
+      const resp = await API.apiRequest("/api/admin/subjects", { method: "GET", headers: authHeaders() });
+      const data = await resp.json();
+      allSubjects = data.subjects || [];
+      if (data.teacher_subject) teacherDefaultSubject = data.teacher_subject;
+      syncSubjectControls();
+    } catch (_) {}
+  }
+
+  function switchTab(name) {
+    els.tabUpload.classList.toggle("hidden", name !== "upload");
+    els.tabManage.classList.toggle("hidden", name !== "manage");
+    els.tabSuper.classList.toggle("hidden", name !== "super");
+    els.tabBtnUpload.classList.toggle("lb-btn-primary", name === "upload");
+    els.tabBtnManage.classList.toggle("lb-btn-primary", name === "manage");
+    els.tabBtnSuper.classList.toggle("lb-btn-primary", name === "super");
+    if (name === "manage") loadExams();
+    if (name === "super") loadSuperPanel();
+  }
+
+  function setLoginMode(mode) {
+    loginMode = mode;
+    const isSup = mode === "super";
+    els.loginBoxSuper.classList.toggle("hidden", !isSup);
+    els.loginBoxTeacher.classList.toggle("hidden", isSup);
+    els.loginModeSuper.classList.toggle("lb-btn-primary", isSup);
+    els.loginModeTeacher.classList.toggle("lb-btn-primary", !isSup);
+  }
+
+  async function doLogin() {
+    let payload = {};
+    if (loginMode === "super") {
+      const pin = els.inputPin.value.trim();
+      if (!pin) return;
+      payload = { pin };
+    } else {
+      const username = els.inputUser.value.trim();
+      const password = els.inputPass.value.trim();
+      if (!username || !password) return;
+      payload = { username, password };
+    }
+    setBanner("Đang đăng nhập...", "info");
+    try {
+      const resp = await API.apiRequest("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      authToken = data.token;
+      authRole = data.role || "super";
+      authUser = data.username || "admin";
+      sessionStorage.setItem(TOKEN_KEY, authToken);
+      sessionStorage.setItem(ROLE_KEY, authRole);
+      sessionStorage.setItem(USER_KEY, authUser);
+      updateStorageBadge(data.storage);
+      applyRoleUI();
+      setBanner("", "info");
+      if (data.subject) teacherDefaultSubject = data.subject;
+      els.viewLogin.classList.add("hidden");
+      els.viewDashboard.classList.remove("hidden");
+      loadSubjects();
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  function updateStorageBadge(mode) {
+    if (!els.storageBadge) return;
+    if (authRole !== "super") {
+      els.storageBadge.classList.add("hidden");
+      return;
+    }
+    if (mode === "cloudflare_d1") {
+      els.storageBadge.className = "lb-badge lb-badge-ok";
+      els.storageBadge.textContent = "Lưu trữ: Cloudflare D1";
+    } else {
+      els.storageBadge.className = "lb-badge lb-badge-warn";
+      els.storageBadge.textContent = "Lưu trữ: SQLite tạm";
+    }
+  }
+
+  async function parseDocx() {
+    const f = els.inputDocx.files && els.inputDocx.files[0];
+    if (!f) {
+      setBanner("Vui lòng chọn tệp đề thi Word (.docx) trước.", "warn");
+      return;
+    }
+    setBanner("Đang đọc và phân tích đề thi...", "info");
+    els.btnParseDocx.disabled = true;
+    const fd = new FormData();
+    fd.append("file", f);
+    try {
+      const resp = await API.parserRequest("/api/admin/exams/parse-docx", {
+        method: "POST",
+        headers: authHeaders(),
+        body: fd,
+        timeoutMs: 60000,
+      }, (s) => setBanner(s, "info"));
+      parsedExam = await resp.json();
+      setBanner("", "info");
+      renderParsedPreview();
+    } catch (err) {
+      const rawMsg = (err && err.message) ? String(err.message) : "";
+      const isRawJsErr = err instanceof ReferenceError || err instanceof TypeError || err instanceof SyntaxError || /\b(is not defined|Cannot read properties|Unexpected token|Failed to fetch)\b/i.test(rawMsg);
+      const uiMsg = isRawJsErr
+        ? "Có lỗi xử lý trên trình duyệt khi đọc đề thi. Vui lòng nhấn Ctrl + F5 để tải lại trang và thử lại."
+        : (rawMsg || "Không thể đọc tệp đề thi. Vui lòng kiểm tra lại định dạng .docx.");
+      setBanner(uiMsg, "err");
+    } finally {
+      els.btnParseDocx.disabled = false;
+    }
+  }
+
+  function updateScorePreview() {
+    if (!parsedExam) return;
+    const n1 = parsedExam.counts.part1;
+    const n2 = parsedExam.counts.part2;
+    const n3 = parsedExam.counts.part3;
+    const p1 = parseFloat(els.cfgP1.value) || 0;
+    const d4 = parseFloat(els.cfgP2_4.value) || 0;
+    const p3 = parseFloat(els.cfgP3.value) || 0;
+    const t1 = Math.round(n1 * p1 * 100) / 100;
+    const t2 = Math.round(n2 * d4 * 100) / 100;
+    const t3 = Math.round(n3 * p3 * 100) / 100;
+    const total = Math.round((t1 + t2 + t3) * 100) / 100;
+    els.sumP1Label.textContent = `${n1} x ${p1} = ${t1} điểm`;
+    els.sumP2Label.textContent = `${n2} x ${d4} = ${t2} điểm`;
+    els.sumP3Label.textContent = `${n3} x ${p3} = ${t3} điểm`;
+    els.sumTotalLabel.textContent = total;
+  }
+
+  [els.cfgP1, els.cfgP2_1, els.cfgP2_2, els.cfgP2_3, els.cfgP2_4, els.cfgP3].forEach((inp) => {
+    if (inp) inp.addEventListener("input", updateScorePreview);
+  });
+
+  function renderParsedPreview() {
+    if (!parsedExam || !parsedExam.counts || !parsedExam.scoring) {
+      els.parsedBox.classList.add("hidden");
+      setBanner("Dữ liệu đề thi trả về chưa đầy đủ. Vui lòng kiểm tra lại tệp .docx và thử lại.", "err");
+      return;
+    }
+    els.publishedLinkBox.classList.add("hidden");
+    const c = parsedExam.counts;
+    const sc = parsedExam.scoring;
+    const solCount = Object.keys(parsedExam.solutions || {}).length;
+    const warns = Array.isArray(parsedExam.warnings) ? parsedExam.warnings : [];
+    const warnHtml = warns.length
+      ? `<div class="lb-parse-warnings"><strong><i class="fas fa-exclamation-triangle"></i> Lưu ý định dạng đề (${warns.length}):</strong><ul>` +
+        warns.map((w) => `<li>${escapeHtml(w)}</li>`).join("") +
+        `</ul></div>`
+      : ``;
+    els.parsedSummary.innerHTML =
+      `Đã đọc thành công <b>${c.total}</b> câu (Phần I: ${c.part1}, Phần II: ${c.part2}, Phần III: ${c.part3}) · ` +
+      `${parsedExam.stats.omml_count} công thức toán · ${parsedExam.stats.media_count} hình ảnh · ` +
+      `Lời giải: <b>${solCount}/${c.total}</b> câu · Tổng điểm: <b>${sc.max_score}</b>` +
+      (solCount > 0 ? ` <button type="button" id="btnTogglePreviewSol" class="lb-btn lb-btn-sm" style="margin-left:6px;">Xem trước lời giải</button>` : ``) +
+      warnHtml +
+      `<div id="previewSolBox" class="lb-preview-sol-box hidden"></div>`;
+    const tBtn = document.getElementById("btnTogglePreviewSol");
+    if (tBtn) {
+      tBtn.addEventListener("click", () => {
+        const box = document.getElementById("previewSolBox");
+        if (!box) return;
+        const willShow = box.classList.contains("hidden");
+        if (willShow && !box.dataset.loaded) {
+          const qs = parsedExam.questions || [];
+          const sols = parsedExam.solutions || {};
+          let h = "";
+          for (let i = 0; i < qs.length; i++) {
+            const q = qs[i];
+            if (!sols[q.id]) continue;
+            h += `<div class="lb-q-item"><div class="lb-q-num">Phần ${q.part} — Câu ${q.number}</div><div class="lb-sol-preview-content">${sols[q.id]}</div></div>`;
+          }
+          box.innerHTML = h || `<div style="color:var(--lb-muted);font-size:13px;">Đề này không có lời giải tách riêng.</div>`;
+          box.dataset.loaded = "1";
+          if (API && API.renderMathIn) API.renderMathIn(box);
+        }
+        box.classList.toggle("hidden", !willShow);
+        tBtn.textContent = willShow ? "Ẩn lời giải" : "Xem trước lời giải";
+      });
+    }
+    els.cfgTitle.value = parsedExam.title || "";
+    if (els.cfgSubject && !els.cfgSubject.value && allSubjects.length) {
+      const titleLow = String(parsedExam.title || "").toLowerCase();
+      const matchedFromTitle = allSubjects.find((s) => titleLow.includes(s.name.toLowerCase()));
+      const autoSubj = (matchedFromTitle && matchedFromTitle.name) || findBestSubjectMatch(teacherDefaultSubject);
+      if (autoSubj) els.cfgSubject.value = autoSubj;
+    }
+    if (els.cfgGrade && !els.cfgGrade.value) {
+      const gm = String(parsedExam.title || "").match(/(?:khối|lớp|toán|văn|anh|lí|lý|hóa|sử|địa|sinh|tin)\s*(10|11|12)\b/i);
+      if (gm) els.cfgGrade.value = gm[1];
+    }
+    els.cfgN1.value = c.part1;
+    els.cfgN2.value = c.part2;
+    els.cfgN3.value = c.part3;
+    els.cfgP1.value = sc.p1_per_q;
+    const p2Max = sc.p2_per_q || 1;
+    els.cfgP2_1.value = Math.round(p2Max * 0.1 * 100) / 100;
+    els.cfgP2_2.value = Math.round(p2Max * 0.25 * 100) / 100;
+    els.cfgP2_3.value = Math.round(p2Max * 0.5 * 100) / 100;
+    els.cfgP2_4.value = Math.round(p2Max * 1.0 * 100) / 100;
+    els.cfgP3.value = sc.p3_per_q;
+    updateScorePreview();
+
+    renderKeyEditorBox();
+    els.parsedBox.classList.remove("hidden");
+  }
+
+  function countParsedKeyStatus() {
+    if (!parsedExam) return { total: 0, filled: 0, missing: 0 };
+    const qs = parsedExam.questions || [];
+    const key = parsedExam.answer_key || { part1: {}, part2: {}, part3: {} };
+    let filled = 0;
+    for (let i = 0; i < qs.length; i++) {
+      const q = qs[i];
+      if (q.part === 1) {
+        if (String((key.part1 && key.part1[q.id]) || "").trim()) filled += 1;
+      } else if (q.part === 2) {
+        const m = (key.part2 && key.part2[q.id]) || {};
+        const subs = ["a", "b", "c", "d"].filter((k) => q.options && q.options[k] !== undefined);
+        if (subs.length > 0 && subs.every((k) => typeof m[k] === "boolean")) filled += 1;
+      } else {
+        if (String((key.part3 && key.part3[q.id]) || "").trim()) filled += 1;
+      }
+    }
+    return { total: qs.length, filled, missing: Math.max(0, qs.length - filled) };
+  }
+
+  function updateKeyStatusUI() {
+    const st = countParsedKeyStatus();
+    if (els.keyStatusBadge) {
+      els.keyStatusBadge.classList.remove("hidden");
+      if (st.missing === 0) {
+        els.keyStatusBadge.className = "lb-badge lb-badge-ok";
+        els.keyStatusBadge.textContent = `Đủ ${st.filled}/${st.total} đáp án`;
+      } else {
+        els.keyStatusBadge.className = "lb-badge lb-badge-err";
+        els.keyStatusBadge.textContent = `Thiếu ${st.missing}/${st.total} đáp án`;
+      }
+    }
+    if (els.keyBoxTitle) {
+      els.keyBoxTitle.textContent = `Bảng đáp án đã tự nhận diện (sửa nhanh tại chỗ)`;
+    }
+  }
+
+  function setKeyBoxOpen(isOpen) {
+    if (!els.keyPreviewBox) return;
+    els.keyPreviewBox.classList.toggle("hidden", !isOpen);
+    if (els.btnExpandKeyBox) els.btnExpandKeyBox.classList.toggle("hidden", !isOpen);
+    if (els.btnToggleKeyBox) {
+      els.btnToggleKeyBox.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      els.btnToggleKeyBox.textContent = isOpen ? "Thu gọn" : "Mở xem đáp án";
+    }
+  }
+
+  function renderKeyEditorBox() {
+    if (!parsedExam || !els.keyPreviewBox) return;
+    const qs = parsedExam.questions || [];
+    const key = parsedExam.answer_key || { part1: {}, part2: {}, part3: {} };
+    const p1 = qs.filter((q) => q.part === 1);
+    const p2 = qs.filter((q) => q.part === 2);
+    const p3 = qs.filter((q) => q.part === 3);
+
+    let html = "";
+    if (p1.length) {
+      html += `<div class="lb-key-sec-title">Phần I — Trắc nghiệm nhiều lựa chọn (${p1.length} câu)</div>`;
+      html += `<div class="lb-key-grid-p1">` + p1.map((q) => {
+        const val = String((key.part1 && key.part1[q.id]) || "").trim();
+        const miss = !val ? " is-missing" : "";
+        return `<div class="lb-key-cell${miss}" data-key-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span>` +
+          `<select class="lb-key-sel" data-edit-p1="${q.id}" aria-label="Đáp án Phần 1 Câu ${q.number}">` +
+          ["", "A", "B", "C", "D"].map((o) => `<option value="${o}"${o === val ? " selected" : ""}>${o || "—"}</option>`).join("") +
+          `</select></div>`;
+      }).join("") + `</div>`;
+    }
+
+    if (p2.length) {
+      html += `<div class="lb-key-sec-title">Phần II — Trắc nghiệm Đúng / Sai (${p2.length} câu)</div>`;
+      html += `<div class="lb-key-grid-p2">` + p2.map((q) => {
+        const m = (key.part2 && key.part2[q.id]) || {};
+        const subs = ["a", "b", "c", "d"].filter((k) => q.options && q.options[k] !== undefined);
+        const miss = !(subs.length > 0 && subs.every((k) => typeof m[k] === "boolean")) ? " is-missing" : "";
+        const itemsHtml = subs.map((k) => {
+          const isT = Boolean(m[k]);
+          return `<label class="lb-key-sub"><span>${k})</span><select class="lb-key-sel-sm" data-edit-p2="${q.id}" data-sub="${k}"><option value="true"${isT ? " selected" : ""}>Đ</option><option value="false"${!isT ? " selected" : ""}>S</option></select></label>`;
+        }).join("");
+        return `<div class="lb-key-cell lb-key-cell-p2${miss}" data-key-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span>` +
+          `<div class="lb-key-sub-row">${itemsHtml}</div></div>`;
+      }).join("") + `</div>`;
+    }
+
+    if (p3.length) {
+      html += `<div class="lb-key-sec-title">Phần III — Trả lời ngắn (${p3.length} câu)</div>`;
+      html += `<div class="lb-key-grid-p3">` + p3.map((q) => {
+        const raw = String((key.part3 && key.part3[q.id]) || "").trim();
+        const miss = !raw ? " is-missing" : "";
+        return `<div class="lb-key-cell lb-key-cell-p3${miss}" data-key-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span>` +
+          `<input class="lb-key-inp" type="text" data-edit-p3="${q.id}" value="${escapeHtml(raw)}" placeholder="Đáp số">` +
+          `</div>`;
+      }).join("") + `</div>`;
+    }
+
+    els.keyPreviewBox.innerHTML = html || `<div style="font-size:13px;color:var(--lb-muted);">Không có câu hỏi nào để hiển thị đáp án.</div>`;
+    els.keyPreviewBox.classList.remove("is-expanded");
+    if (els.btnExpandKeyBox) els.btnExpandKeyBox.textContent = "Mở rộng hộp";
+
+    updateKeyStatusUI();
+    // Luôn mở sẵn trong hộp cuộn gọn để GV kiểm tra/sửa ngay mà không kéo dài trang
+    setKeyBoxOpen(true);
+  }
+
+  async function publishExam() {
+    if (!parsedExam) return;
+    const n1 = parsedExam.counts.part1;
+    const n2 = parsedExam.counts.part2;
+    const n3 = parsedExam.counts.part3;
+    const p1 = parseFloat(els.cfgP1.value) || 0;
+    const d1 = parseFloat(els.cfgP2_1.value) || 0;
+    const d2 = parseFloat(els.cfgP2_2.value) || 0;
+    const d3 = parseFloat(els.cfgP2_3.value) || 0;
+    const d4 = parseFloat(els.cfgP2_4.value) || 0;
+    const p3 = parseFloat(els.cfgP3.value) || 0;
+    const scoring = {
+      p1_per_q: p1,
+      p2_per_q: d4,
+      p2_pts_by_correct: [0, d1, d2, d3, d4],
+      p2_scale: d4 > 0 ? [0, d1 / d4, d2 / d4, d3 / d4, 1] : [0, 0.1, 0.25, 0.5, 1],
+      p3_per_q: p3,
+      max_score: Math.round((n1 * p1 + n2 * d4 + n3 * p3) * 100) / 100,
+    };
+
+    els.btnPublishExam.disabled = true;
+    setBanner("Đang lưu đề và tạo link học sinh...", "info");
+    try {
+      const resp = await API.apiRequest("/api/admin/exams", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          code: els.cfgCode.value.trim() || null,
+          title: els.cfgTitle.value.trim() || parsedExam.title,
+          subject: els.cfgSubject ? els.cfgSubject.value.trim() : "",
+          grade: els.cfgGrade ? els.cfgGrade.value.trim() : "",
+          max_attempts: (els.cfgMaxAttempts && els.cfgMaxAttempts.checked) ? 1 : 0,
+          shuffle_questions: Boolean(els.cfgShuffleQ && els.cfgShuffleQ.checked),
+          open_at: els.cfgOpenAt ? localInputToIso(els.cfgOpenAt.value) : "",
+          close_at: els.cfgCloseAt ? localInputToIso(els.cfgCloseAt.value) : "",
+          duration_min: parseInt(els.cfgDuration.value, 10) || 60,
+          result_mode: els.cfgResultMode.value,
+          scoring,
+          exam_data: {
+            parts_meta: parsedExam.parts_meta,
+            questions: parsedExam.questions,
+          },
+          answer_key: parsedExam.answer_key,
+          solutions: parsedExam.solutions || {},
+        }),
+      }, (s) => setBanner(s, "info"));
+      const saved = await resp.json();
+      setBanner("", "info");
+      els.publishedLinkBox.classList.remove("hidden");
+      const subjTxt = saved.subject ? ` (Môn: <strong>${escapeHtml(saved.subject)}</strong>)` : "";
+      els.publishedLinkBox.innerHTML = `<div class="lb-between"><span>Đã tạo đề thành công${subjTxt}! Link gửi học sinh: <a href="${escapeHtml(saved.student_url)}" target="_blank" rel="noopener"><strong>${escapeHtml(saved.student_url)}</strong></a></span>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(saved.student_url)}">Sao chép link</button></div>`;
+    } catch (err) {
+      setBanner(err.message, "err");
+    } finally {
+      els.btnPublishExam.disabled = false;
+    }
+  }
+
+  async function loadExams() {
+    setBanner("Đang tải danh sách đề...", "info");
+    try {
+      if (!allSubjects.length) await loadSubjects();
+      const resp = await API.apiRequest("/api/admin/exams", {
+        method: "GET",
+        headers: authHeaders(),
+      }, (s) => setBanner(s, "info"));
+      const data = await resp.json();
+      updateStorageBadge(data.storage);
+      setBanner("", "info");
+      cachedExams = data.exams || [];
+      syncSubjectControls();
+      renderExamList(cachedExams);
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  function renderExamList(exams) {
+    const isSuper = authRole === "super";
+    const filterSubj = els.filterExamSubject ? els.filterExamSubject.value : "";
+    const filterGrade = els.filterExamGrade ? els.filterExamGrade.value : "";
+    const qText = (els.filterExamSearch ? els.filterExamSearch.value : "").trim().toLowerCase();
+    const list = (exams || []).filter((ex) => {
+      if (filterSubj === "__none__" && ex.subject) return false;
+      if (filterSubj && filterSubj !== "__none__" && (ex.subject || "") !== filterSubj) return false;
+      if (filterGrade && (ex.grade || "") !== filterGrade) return false;
+      if (qText) {
+        const hay = `${ex.code || ""} ${ex.title || ""} ${ex.subject || ""} ${ex.grade || ""} ${ex.owner_id || ""}`.toLowerCase();
+        if (!hay.includes(qText)) return false;
+      }
+      return true;
+    });
+    if (!list.length) {
+      const hasFilter = Boolean(filterSubj || filterGrade || qText);
+      const emptyMsg = hasFilter
+        ? "Không có đề nào khớp bộ lọc / từ khóa đang chọn."
+        : "Chưa có đề nào. Hãy chuyển sang mục 1 để tải đề thi Word lên.";
+      els.examListBody.innerHTML = `<tr><td colspan="${isSuper ? 8 : 7}" style="color:var(--lb-muted);">${emptyMsg}</td></tr>`;
+      return;
+    }
+    const subjNames = allSubjects.map((s) => s.name);
+    els.examListBody.innerHTML = list.map((ex) => {
+      const link = `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(ex.code)}`;
+      const isAct = ex.is_active !== false;
+      const statusBadge = isAct
+        ? `<span class="lb-badge lb-badge-ok">Đang mở</span>`
+        : `<span class="lb-badge lb-badge-err">Đã khóa</span>`;
+      const curSubj = ex.subject || "";
+      const optsList = curSubj && !subjNames.includes(curSubj) ? [curSubj].concat(subjNames) : subjNames;
+      const flags = [];
+      if (ex.grade) flags.push(`<span class="lb-mini-tag">Khối ${escapeHtml(ex.grade)}</span>`);
+      if (Number(ex.max_attempts) === 1) flags.push(`<span class="lb-mini-tag lb-mini-warn">1 lần</span>`);
+      if (ex.shuffle_questions) flags.push(`<span class="lb-mini-tag lb-mini-teal">Đảo câu</span>`);
+      if (ex.open_at || ex.close_at) {
+        const scTxt = `${ex.open_at ? fmtShortSched(ex.open_at) : "..."} → ${ex.close_at ? fmtShortSched(ex.close_at) : "..."}`;
+        flags.push(`<span class="lb-mini-tag" title="Lịch mở/đóng đề"><i class="fas fa-clock"></i> ${escapeHtml(scTxt)}</span>`);
+      }
+      const subjSelectHtml = `<div class="lb-exam-subj-row">` +
+        `<select class="lb-subj-inline" data-subj-code="${escapeHtml(ex.code)}" title="Chọn hoặc đổi môn học">` +
+        `<option value="">— Chưa chọn môn —</option>` +
+        optsList.map((n) => `<option value="${escapeHtml(n)}"${n === curSubj ? " selected" : ""}>${escapeHtml(n)}</option>`).join("") +
+        `</select>` +
+        flags.join("") +
+        `</div>`;
+      return `<tr>` +
+        `<td><strong>${escapeHtml(ex.code)}</strong></td>` +
+        `<td><div class="lb-exam-title-line"><strong>${escapeHtml(ex.title)}</strong><button type="button" class="lb-inline-edit-btn" data-edit-exam="${escapeHtml(ex.code)}" title="Sửa tên, khối, môn, lịch mở/đóng"><i class="fas fa-pen"></i></button></div>${subjSelectHtml}</td>` +
+        (isSuper ? `<td>${escapeHtml(ex.owner_id || "admin")}</td>` : "") +
+        `<td><div class="lb-dur-group">` +
+          `<input type="number" min="1" max="360" value="${ex.duration_min || 60}" class="lb-input lb-dur-input" data-dur-input="${escapeHtml(ex.code)}" title="Thời gian làm bài (phút)">` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-dur-add="${escapeHtml(ex.code)}" data-add="5" title="Gia hạn thêm 5 phút">+5p</button>` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-dur-add="${escapeHtml(ex.code)}" data-add="10" title="Gia hạn thêm 10 phút">+10p</button>` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-dur-save="${escapeHtml(ex.code)}" title="Lưu thời gian làm bài">Lưu</button>` +
+        `</div></td>` +
+        `<td><span class="lb-badge lb-badge-ok">${ex.submission_count} bài</span></td>` +
+        `<td><select class="lb-select lb-mode-select" data-mode-code="${escapeHtml(ex.code)}">` +
+        `<option value="immediate"${ex.result_mode === "immediate" ? " selected" : ""}>Xem ngay + Đáp án</option>` +
+        `<option value="score_only"${ex.result_mode === "score_only" ? " selected" : ""}>Chỉ báo điểm</option>` +
+        `<option value="locked"${ex.result_mode === "locked" ? " selected" : ""}>Khóa kết quả</option>` +
+        `</select></td>` +
+        `<td>${statusBadge}</td>` +
+        `<td><div class="lb-row">` +
+        `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-view-res="${escapeHtml(ex.code)}">Xem KQ</button>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-preview-code="${escapeHtml(ex.code)}">Xem đề &amp; LG</button>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
+        ((isSuper || (ex.submission_count || 0) === 0) ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
+        `</div></td></tr>`;
+    }).join("");
+  }
+
+  async function openExamResults(code) {
+    setBanner("Đang tải bảng điểm & thống kê...", "info");
+    try {
+      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
+        method: "GET",
+        headers: authHeaders(),
+      }, (s) => setBanner(s, "info"));
+      activeResults = await resp.json();
+      setBanner("", "info");
+      renderResultsPanel();
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  function formatDateTimeVN(isoStr) {
+    if (!isoStr) return "—";
+    const ms = Date.parse(isoStr);
+    if (Number.isNaN(ms)) return String(isoStr).replace("T", " ").replace("Z", "");
+    const d = new Date(ms + 7 * 3600 * 1000);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  }
+
+  function getStartedIso(submittedIso, durationSec) {
+    const ms = Date.parse(submittedIso);
+    if (Number.isNaN(ms)) return "";
+    const durMs = Math.max(0, parseInt(durationSec, 10) || 0) * 1000;
+    return new Date(ms - durMs).toISOString();
+  }
+
+  function formatDurationVN(sec) {
+    const total = Math.max(0, parseInt(sec, 10) || 0);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    if (h > 0) return `${h}g ${pad(m)}p ${pad(s)}s`;
+    if (m > 0) return `${m}p ${pad(s)}s`;
+    return `${s}s`;
+  }
+
+  function getFilteredSortedSubmissions() {
+    if (!activeResults) return [];
+    const all = activeResults.submissions || [];
+    const clsVal = els.filterResultClass ? els.filterResultClass.value : "";
+    const sortVal = els.sortResultBy ? els.sortResultBy.value : "time_desc";
+    let arr = all.filter((s) => {
+      if (!clsVal) return true;
+      const sc = String(s.student_class || "").trim();
+      if (clsVal === "__none__") return !sc;
+      return sc.toLowerCase() === clsVal.toLowerCase();
+    });
+    if (sortVal === "score_desc") {
+      arr.sort((a, b) => (b.score_total - a.score_total) || String(a.student_name).localeCompare(String(b.student_name), "vi"));
+    } else if (sortVal === "score_asc") {
+      arr.sort((a, b) => (a.score_total - b.score_total) || String(a.student_name).localeCompare(String(b.student_name), "vi"));
+    } else if (sortVal === "name_asc") {
+      arr.sort((a, b) => String(a.student_name).localeCompare(String(b.student_name), "vi"));
+    } else if (sortVal === "class_asc") {
+      arr.sort((a, b) => String(a.student_class || "").localeCompare(String(b.student_class || ""), "vi") || String(a.student_name).localeCompare(String(b.student_name), "vi"));
+    }
+    return arr;
+  }
+
+  function renderFilteredSubmissionsAndStats() {
+    if (!activeResults) return;
+    const { exam, submissions: allSubs } = activeResults;
+    const filtered = getFilteredSortedSubmissions();
+    const maxS = Number((exam.scoring && exam.scoring.max_score) || 10);
+
+    if (els.resFilterInfo) {
+      els.resFilterInfo.textContent = filtered.length === allSubs.length
+        ? `Hiển thị ${filtered.length} bài nộp`
+        : `Đang lọc: ${filtered.length}/${allSubs.length} bài nộp`;
+    }
+
+    if (els.resStatsGrid) {
+      if (!filtered.length) {
+        els.resStatsGrid.innerHTML =
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐIỂM TRUNG BÌNH</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">CAO NHẤT</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">THẤP NHẤT</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐẠT ≥50% / ≥80%</div><div class="lb-stat-val">0 / 0</div></div>`;
+      } else {
+        const scores = filtered.map((s) => Number(s.score_total || 0));
+        const avg = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2);
+        const hi = Math.max(...scores);
+        const lo = Math.min(...scores);
+        const t50 = maxS * 0.5;
+        const t80 = maxS * 0.8;
+        const c50 = scores.filter((v) => v >= t50).length;
+        const c80 = scores.filter((v) => v >= t80).length;
+        const lbl50 = maxS === 10 ? "ĐẠT ≥5 / ≥8" : `ĐẠT ≥${t50} / ≥${t80}`;
+        els.resStatsGrid.innerHTML =
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐIỂM TRUNG BÌNH</div><div class="lb-stat-val" style="color:var(--lb-primary);">${avg}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">CAO NHẤT</div><div class="lb-stat-val" style="color:var(--lb-ok);">${hi}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">THẤP NHẤT</div><div class="lb-stat-val" style="color:var(--lb-err);">${lo}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">${lbl50}</div><div class="lb-stat-val" style="color:var(--lb-accent);">${c50} / ${c80}</div></div>`;
+      }
+    }
+
+    if (!filtered.length) {
+      els.submissionsBody.innerHTML = `<tr><td colspan="10" style="color:var(--lb-muted);">Không có bài nộp nào phù hợp.</td></tr>`;
+    } else {
+      els.submissionsBody.innerHTML = filtered.map((s, idx) => {
+        const startText = formatDateTimeVN(getStartedIso(s.submitted_at, s.duration_sec));
+        const endText = formatDateTimeVN(s.submitted_at);
+        const durText = formatDurationVN(s.duration_sec);
+        return `<tr>` +
+        `<td>${idx + 1}</td>` +
+        `<td><strong>${escapeHtml(s.student_name)}</strong></td>` +
+        `<td>${escapeHtml(s.student_class)}</td>` +
+        `<td>${escapeHtml(s.student_sbd)}</td>` +
+        `<td><strong>${s.score_total}</strong> / ${exam.scoring.max_score}</td>` +
+        `<td>${s.score_p1} / ${s.score_p2} / ${s.score_p3}</td>` +
+        `<td style="font-size:12px;white-space:nowrap;">${escapeHtml(startText)}</td>` +
+        `<td style="font-size:12px;white-space:nowrap;">${escapeHtml(endText)}</td>` +
+        `<td style="font-size:12px;white-space:nowrap;font-weight:700;">${escapeHtml(durText)}</td>` +
+        `<td><div class="lb-row">` +
+        `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-inspect-sub="${escapeHtml(s.id)}">Xem bài</button>` +
+        `<a class="lb-btn lb-btn-sm" style="text-decoration:none;" href="./?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}&gv=1" target="_blank" rel="noopener">Mở trang</a>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-copy="https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}">Copy link HS</button>` +
+        (authRole === "super" ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-sub="${escapeHtml(s.id)}" data-del-sub-name="${escapeHtml(s.student_name)}">Xóa bài</button>` : "") +
+        `</div></td>` +
+        `</tr>`;
+      }).join("");
+    }
+  }
+
+  function renderResultsPanel() {
+    const { exam, submissions, question_stats } = activeResults;
+    els.resultsPanel.classList.remove("hidden");
+    const tagParts = [exam.subject, exam.grade ? `Khối ${exam.grade}` : ""].filter(Boolean);
+    els.resExamTitle.textContent = `Kết quả: ${tagParts.length ? "[" + tagParts.join(" · ") + "] " : ""}${exam.title} (${submissions.length} bài nộp)`;
+
+    if (els.filterResultClass) {
+      const prevC = els.filterResultClass.value;
+      const clsMap = new Map();
+      let hasEmpty = false;
+      for (const s of (submissions || [])) {
+        const c = String(s.student_class || "").trim();
+        if (!c) { hasEmpty = true; continue; }
+        const k = c.toLowerCase();
+        if (!clsMap.has(k)) clsMap.set(k, c);
+      }
+      const clsArr = Array.from(clsMap.values()).sort((a, b) => a.localeCompare(b, "vi"));
+      els.filterResultClass.innerHTML = `<option value="">Tất cả lớp (${submissions.length})</option>` +
+        clsArr.map((c) => `<option value="${escapeHtml(c)}">Lớp ${escapeHtml(c)}</option>`).join("") +
+        (hasEmpty ? `<option value="__none__">Chưa ghi lớp</option>` : "");
+      if (prevC && Array.from(els.filterResultClass.options).some((o) => o.value === prevC)) {
+        els.filterResultClass.value = prevC;
+      } else {
+        els.filterResultClass.value = "";
+      }
+    }
+
+    renderFilteredSubmissionsAndStats();
+
+    els.qStatsBody.innerHTML = (question_stats || []).map((st) => {
+      const cls = st.accuracy_pct >= 70 ? "lb-badge-ok" : st.accuracy_pct >= 40 ? "lb-badge-warn" : "lb-badge-err";
+      return `<tr>` +
+        `<td><strong>Phần ${st.part} — Câu ${st.number}</strong></td>` +
+        `<td>${st.correct_count}</td>` +
+        `<td>${st.wrong_count}</td>` +
+        `<td><span class="lb-badge ${cls}">${st.accuracy_pct}%</span></td>` +
+        `</tr>`;
+    }).join("");
+  }
+
+  function buildStudentSheetHtml(exam, sub) {
+    const det = sub.grading.details || {};
+    let html = `<div class="lb-print-page">`;
+    html += `<h3 style="margin:0 0 6px;">PHIẾU KẾT QUẢ BÀI LÀM${exam.subject ? " — MÔN " + escapeHtml(exam.subject).toUpperCase() : ""} — ${escapeHtml(exam.title)}</h3>`;
+    const _st = formatDateTimeVN(getStartedIso(sub.submitted_at, sub.duration_sec));
+    const _et = formatDateTimeVN(sub.submitted_at);
+    const _dt = formatDurationVN(sub.duration_sec);
+    html += `<div style="font-size:12px;color:#475569;margin-bottom:6px;">Bắt đầu: <b>${escapeHtml(_st)}</b> · Kết thúc: <b>${escapeHtml(_et)}</b> · Tổng thời gian: <b>${escapeHtml(_dt)}</b></div>`;
+    html += `<div style="font-size:14px;margin-bottom:8px;">Học sinh: <strong>${escapeHtml(sub.student_name)}</strong>` +
+      (sub.student_class ? ` · Lớp: <strong>${escapeHtml(sub.student_class)}</strong>` : "") +
+      (sub.student_sbd ? ` · SBD: <strong>${escapeHtml(sub.student_sbd)}</strong>` : "") +
+      ` · Tổng điểm: <strong style="color:var(--lb-primary);font-size:16px;">${sub.score_total} / ${exam.scoring.max_score}</strong>` +
+      ` (P.I: ${sub.score_p1} · P.II: ${sub.score_p2} · P.III: ${sub.score_p3})</div>`;
+
+    html += `<table class="lb-table"><thead><tr><th>Câu</th><th>Bài làm của HS</th><th>Đáp án đúng</th><th>Kết quả</th><th>Điểm</th></tr></thead><tbody>`;
+    for (const q of exam.questions) {
+      const d = det[q.id] || {};
+      let chosenTxt = "";
+      let corrTxt = "";
+      if (q.part === 2) {
+        const items = d.items || {};
+        chosenTxt = Object.keys(items).map((k) => `${k}:${items[k].chosen === true ? "Đ" : items[k].chosen === false ? "S" : "—"}`).join(" ");
+        corrTxt = Object.keys(items).map((k) => `${k}:${items[k].correct ? "Đ" : "S"}`).join(" ");
+      } else {
+        chosenTxt = d.chosen || "Bỏ trống";
+        corrTxt = d.correct || "";
+      }
+      const badge = d.is_correct
+        ? `<span class="lb-badge lb-badge-ok">Đúng</span>`
+        : `<span class="lb-badge lb-badge-err">Sai</span>`;
+      html += `<tr><td>P${q.part}-C${q.number}</td><td>${escapeHtml(chosenTxt)}</td><td><strong>${escapeHtml(corrTxt)}</strong></td><td>${badge}</td><td>${d.score || 0}</td></tr>`;
+    }
+    html += `</tbody></table></div>`;
+    return html;
+  }
+
+  function buildFullStudentReviewHtml(exam, sub) {
+    const det = (sub.grading && sub.grading.details) || {};
+    const sols = exam.solutions || {};
+    const shareUrl = `https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(sub.id)}`;
+    const qsList = exam.questions || [];
+    const isQWrong = (q, d) => {
+      if (!d || !d.is_correct) return true;
+      if (q.part === 2) {
+        const items = d.items || {};
+        for (const l of ["a", "b", "c", "d"]) {
+          if (q.options && q.options[l] !== undefined && !(items[l] && items[l].is_correct)) return true;
+        }
+      }
+      return false;
+    };
+    let wrongCount = 0;
+    for (const q of qsList) {
+      if (isQWrong(q, det[q.id] || {})) wrongCount++;
+    }
+
+    let html = `<div class="lb-modal-summary">` +
+      `<div class="lb-between lb-modal-sum-row">` +
+      `<div>${exam.subject ? `<span class="lb-subj-tag">${escapeHtml(exam.subject)}</span> ` : ""}<strong>${escapeHtml(sub.student_name)}</strong>${sub.student_class ? " · Lớp " + escapeHtml(sub.student_class) : ""}${sub.student_sbd ? " · SBD " + escapeHtml(sub.student_sbd) : ""}` +
+      ` · Tổng: <strong style="color:var(--lb-primary);">${sub.score_total}/${exam.scoring.max_score}đ</strong> (P.I: ${sub.score_p1} · P.II: ${sub.score_p2} · P.III: ${sub.score_p3})</div>` +
+      `<div class="lb-row lb-modal-sum-actions">` +
+      `<label class="lb-wrong-chip">` +
+      `<input type="checkbox" id="chkOnlyWrongModal" />` +
+      `<span>Chỉ hiện câu sai (${wrongCount}/${qsList.length})</span>` +
+      `</label>` +
+      `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(shareUrl)}">Copy link gửi HS</button>` +
+      `</div></div></div>` +
+      `<div id="modalNoWrongMsg" class="lb-banner lb-banner-ok hidden" style="margin-bottom:10px;">Học sinh làm đúng 100%, không có câu sai nào.</div>`;
+
+    for (const q of qsList) {
+      const d = det[q.id] || {};
+      const wrongFlag = isQWrong(q, d);
+      const cls = d.is_correct ? "is-ok" : "is-err";
+      const badge = d.is_correct
+        ? `<span class="lb-badge lb-badge-ok">Đúng (+${d.score}đ)</span>`
+        : `<span class="lb-badge lb-badge-err">Sai (+${d.score || 0}/${d.max_score || 0}đ)</span>`;
+      html += `<article class="lb-q-item ${cls}" data-wrong="${wrongFlag ? "1" : "0"}">`;
+      html += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span>${badge}</div>`;
+      html += `<div class="lb-q-stem">${q.stem_html}</div>`;
+      if (q.part === 1) {
+        html += `<div class="lb-opts-p1">`;
+        ["A", "B", "C", "D"].forEach((letter) => {
+          if (q.options && q.options[letter] !== undefined) {
+            let st = "";
+            if (letter === d.correct) st = " correct";
+            else if (letter === d.chosen && letter !== d.correct) st = " wrong";
+            html += `<div class="lb-opt-btn${st}" style="cursor:default;"><span class="lb-opt-tag">${letter}.</span><span>${q.options[letter]}</span></div>`;
+          }
+        });
+        html += `</div><div style="margin-top:6px;font-size:13px;">HS chọn: <strong>${escapeHtml(d.chosen || "Bỏ trống")}</strong> · Đáp án đúng: <strong style="color:var(--lb-ok);">${escapeHtml(d.correct)}</strong></div>`;
+      } else if (q.part === 2) {
+        const items = d.items || {};
+        ["a", "b", "c", "d"].forEach((letter) => {
+          if (q.options && q.options[letter] !== undefined) {
+            const it = items[letter] || {};
+            const chTxt = it.chosen === true ? "Đ" : it.chosen === false ? "S" : "—";
+            const coTxt = it.correct ? "Đ" : "S";
+            const b = it.is_correct
+              ? `<span class="lb-badge lb-badge-ok">Đúng (${coTxt})</span>`
+              : `<span class="lb-badge lb-badge-err">Chọn ${chTxt} · Đáp án ${coTxt}</span>`;
+            html += `<div class="lb-tf-row"><div><strong>${letter})</strong> ${q.options[letter]}</div><div>${b}</div></div>`;
+          }
+        });
+      } else if (q.part === 3) {
+        html += `<div style="font-size:14px;">HS điền: <strong>${escapeHtml(d.chosen || "Bỏ trống")}</strong> · Đáp án đúng: <strong style="color:var(--lb-ok);">${escapeHtml(d.correct)}</strong></div>`;
+      }
+      if (sols[q.id]) {
+        html += `<details class="lb-sol-box"><summary class="lb-sol-summary">Xem lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
+      }
+      html += `</article>`;
+    }
+    return html;
+  }
+
+  function inspectSubmission(subId) {
+    if (!activeResults) return;
+    const sub = activeResults.submissions.find((s) => s.id === subId);
+    if (!sub) return;
+    activeModalSub = sub;
+    els.btnPrintSingleSub.classList.remove("hidden");
+    els.subModalTitle.textContent = `Bài làm: ${sub.student_name} (${sub.score_total}/${activeResults.exam.scoring.max_score}đ)`;
+    els.subModalBody.innerHTML = buildFullStudentReviewHtml(activeResults.exam, sub);
+    els.subModal.classList.remove("hidden");
+    syncBodyModalLock();
+    if (els.subModalBody) els.subModalBody.scrollTop = 0;
+    API.renderMathIn(els.subModalBody);
+    const chkModal = document.getElementById("chkOnlyWrongModal");
+    if (chkModal) {
+      chkModal.addEventListener("change", () => {
+        const onlyWrong = chkModal.checked;
+        const cards = els.subModalBody.querySelectorAll("article.lb-q-item");
+        let shown = 0;
+        for (let k = 0; k < cards.length; k++) {
+          const hide = onlyWrong && cards[k].dataset.wrong !== "1";
+          cards[k].classList.toggle("hidden", hide);
+          if (!hide) shown++;
+        }
+        const noWrongEl = document.getElementById("modalNoWrongMsg");
+        if (noWrongEl) noWrongEl.classList.toggle("hidden", !(onlyWrong && shown === 0));
+      });
+    }
+  }
+
+  async function downloadExcel() {
+    if (!activeResults) return;
+    const code = activeResults.exam.code;
+    setBanner("Đang tải bảng điểm Excel...", "info");
+    try {
+      const qs = new URLSearchParams();
+      const clsVal = els.filterResultClass ? els.filterResultClass.value : "";
+      const sortVal = els.sortResultBy ? els.sortResultBy.value : "time_desc";
+      if (clsVal) qs.set("class", clsVal);
+      if (sortVal) qs.set("sort", sortVal);
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/export.csv${suffix}`, {
+        method: "GET",
+        headers: authHeaders(),
+        timeoutMs: 60000,
+      }, (s) => setBanner(s, "info"));
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const clsSuffix = clsVal && clsVal !== "__none__" ? `_${clsVal.replace(/[^a-zA-Z0-9_-]/g, "")}` : "";
+      a.download = `ket_qua_${code}${clsSuffix}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setBanner("", "info");
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  // Event listeners & delegation
+  els.btnLogin.addEventListener("click", doLogin);
+  els.inputPin.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+  els.btnLogout.addEventListener("click", () => {
+    authToken = "";
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(ROLE_KEY);
+    sessionStorage.removeItem(USER_KEY);
+    els.viewDashboard.classList.add("hidden");
+    els.viewLogin.classList.remove("hidden");
+    setLoginMode("teacher");
+  });
+  els.tabBtnUpload.addEventListener("click", () => switchTab("upload"));
+  els.tabBtnManage.addEventListener("click", () => switchTab("manage"));
+  els.btnParseDocx.addEventListener("click", parseDocx);
+  els.btnPublishExam.addEventListener("click", publishExam);
+  els.btnRefreshExams.addEventListener("click", loadExams);
+  els.btnExportXlsx.addEventListener("click", downloadExcel);
+  function closeSubModal() {
+    els.subModal.classList.add("hidden");
+    syncBodyModalLock();
+  }
+  function closePassModal() {
+    if (els.passModal) els.passModal.classList.add("hidden");
+    syncBodyModalLock();
+  }
+  function closeExamEditModal() {
+    if (els.examEditModal) els.examEditModal.classList.add("hidden");
+    editingExamCode = "";
+    syncBodyModalLock();
+  }
+  function printSingleSub() {
+    if (!activeResults || !activeModalSub) return;
+    els.printSheetsContainer.innerHTML = buildStudentSheetHtml(activeResults.exam, activeModalSub);
+    closeSubModal();
+    window.print();
+  }
+  els.btnCloseModal.addEventListener("click", closeSubModal);
+  if (els.btnCloseModalBottom) els.btnCloseModalBottom.addEventListener("click", closeSubModal);
+  if (els.btnModalScrollTop) {
+    els.btnModalScrollTop.addEventListener("click", () => {
+      if (els.subModalBody) els.subModalBody.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+  els.subModal.addEventListener("click", (ev) => {
+    if (ev.target === els.subModal) closeSubModal();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      if (els.subModal && !els.subModal.classList.contains("hidden")) closeSubModal();
+      if (els.passModal && !els.passModal.classList.contains("hidden")) closePassModal();
+      if (els.examEditModal && !els.examEditModal.classList.contains("hidden")) closeExamEditModal();
+    }
+  });
+
+  els.btnPrintAll.addEventListener("click", () => {
+    const list = getFilteredSortedSubmissions();
+    if (!activeResults || !list.length) return;
+    els.printSheetsContainer.innerHTML = list.map((s) => buildStudentSheetHtml(activeResults.exam, s)).join("");
+    window.print();
+  });
+
+  els.btnPrintSingleSub.addEventListener("click", printSingleSub);
+
+  function handleKeyEditEvent(ev) {
+    if (!parsedExam) return;
+    const p1 = ev.target.closest("[data-edit-p1]");
+    if (p1) {
+      parsedExam.answer_key.part1[p1.dataset.editP1] = p1.value;
+      const cell = p1.closest("[data-key-cell]");
+      if (cell) cell.classList.toggle("is-missing", !p1.value.trim());
+      updateKeyStatusUI();
+      return;
+    }
+    const p2 = ev.target.closest("[data-edit-p2]");
+    if (p2) {
+      if (!parsedExam.answer_key.part2[p2.dataset.editP2]) parsedExam.answer_key.part2[p2.dataset.editP2] = {};
+      parsedExam.answer_key.part2[p2.dataset.editP2][p2.dataset.sub] = (p2.value === "true");
+      const cell = p2.closest("[data-key-cell]");
+      if (cell) cell.classList.remove("is-missing");
+      updateKeyStatusUI();
+      return;
+    }
+    const p3 = ev.target.closest("[data-edit-p3]");
+    if (p3) {
+      const val = p3.value.trim();
+      parsedExam.answer_key.part3[p3.dataset.editP3] = val;
+      const cell = p3.closest("[data-key-cell]");
+      if (cell) cell.classList.toggle("is-missing", !val);
+      updateKeyStatusUI();
+    }
+  }
+  els.keyPreviewBox.addEventListener("change", handleKeyEditEvent);
+  els.keyPreviewBox.addEventListener("input", (ev) => {
+    if (ev.target.closest("[data-edit-p3]")) handleKeyEditEvent(ev);
+  });
+
+  if (els.btnToggleKeyBox) {
+    els.btnToggleKeyBox.addEventListener("click", () => {
+      const isCurrentlyHidden = els.keyPreviewBox && els.keyPreviewBox.classList.contains("hidden");
+      setKeyBoxOpen(Boolean(isCurrentlyHidden));
+    });
+  }
+  if (els.btnExpandKeyBox) {
+    els.btnExpandKeyBox.addEventListener("click", () => {
+      if (!els.keyPreviewBox) return;
+      const exp = els.keyPreviewBox.classList.toggle("is-expanded");
+      els.btnExpandKeyBox.textContent = exp ? "Thu nhỏ hộp" : "Mở rộng hộp";
+    });
+  }
+
+  document.addEventListener("click", async (ev) => {
+    const copyBtn = ev.target.closest("[data-copy]");
+    if (copyBtn) {
+      const txt = copyBtn.dataset.copy;
+      try {
+        await navigator.clipboard.writeText(txt);
+        const old = copyBtn.textContent;
+        copyBtn.textContent = "Đã copy!";
+        setTimeout(() => { copyBtn.textContent = old; }, 1500);
+      } catch (_) { prompt("Sao chép link:", txt); }
+      return;
+    }
+    const durAddBtn = ev.target.closest("[data-dur-add]");
+    if (durAddBtn) {
+      const code = durAddBtn.dataset.durAdd;
+      const delta = parseInt(durAddBtn.dataset.add, 10) || 5;
+      const inp = els.examListBody.querySelector(`[data-dur-input="${code}"]`);
+      const nextMin = Math.min(360, Math.max(1, (parseInt(inp && inp.value, 10) || 60) + delta));
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ duration_min: nextMin }),
+        });
+        setBanner(`Đã gia hạn thêm ${delta} phút cho đề ${code} (hiện ${nextMin} phút).`, "ok");
+        await loadExams();
+      } catch (err) { setBanner(err.message || "Không thể gia hạn thời gian.", "err"); }
+      return;
+    }
+
+    const durSaveBtn = ev.target.closest("[data-dur-save]");
+    if (durSaveBtn) {
+      const code = durSaveBtn.dataset.durSave;
+      const inp = els.examListBody.querySelector(`[data-dur-input="${code}"]`);
+      const nextMin = Math.min(360, Math.max(1, parseInt(inp && inp.value, 10) || 60));
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ duration_min: nextMin }),
+        });
+        setBanner(`Đã cập nhật thời gian đề ${code} thành ${nextMin} phút.`, "ok");
+        await loadExams();
+      } catch (err) { setBanner(err.message || "Không thể cập nhật thời gian.", "err"); }
+      return;
+    }
+
+    const toggleBtn = ev.target.closest("[data-toggle-code]");
+    if (toggleBtn) {
+      const code = toggleBtn.dataset.toggleCode;
+      const nextActive = toggleBtn.dataset.active !== "1";
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ is_active: nextActive }),
+        });
+        setBanner(nextActive ? `Đã mở lại phòng thi ${code}.` : `Đã khóa phòng thi ${code} (chặn vào thi & nộp muộn).`, "ok");
+        await loadExams();
+      } catch (err) { setBanner(err.message || "Không thể đổi trạng thái phòng thi.", "err"); }
+      return;
+    }
+
+    const previewBtn = ev.target.closest("[data-preview-code]");
+    if (previewBtn) {
+      const code = previewBtn.dataset.previewCode;
+      setBanner("Đang tải đề & lời giải...", "info");
+      try {
+        const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
+          method: "GET",
+          headers: authHeaders(),
+        });
+        const data = await resp.json();
+        const ex = data.exam || {};
+        const qs = ex.questions || [];
+        const sols = ex.solutions || {};
+        const ak = ex.answer_key || {};
+        activeModalSub = null;
+        els.btnPrintSingleSub.classList.add("hidden");
+        els.subModalTitle.textContent = `Đề & Lời giải — ${ex.title || code} (${ex.code || code})`;
+        let html = `<div class="lb-modal-meta">${ex.subject ? `<span class="lb-subj-tag">${escapeHtml(ex.subject)}</span> · ` : ""}Thời gian: <b>${ex.duration_min} phút</b> · Tổng: <b>${qs.length} câu</b> · Lời giải: <b>${Object.keys(sols).length}/${qs.length} câu</b></div>`;
+        for (let i = 0; i < qs.length; i++) {
+          const q = qs[i];
+          let keyTxt = "";
+          if (q.part === 1) keyTxt = (ak.part1 && ak.part1[q.id]) || "—";
+          else if (q.part === 2) {
+            const m = (ak.part2 && ak.part2[q.id]) || {};
+            keyTxt = ["a", "b", "c", "d"].map((k) => `${k}:${m[k] === true ? "Đ" : m[k] === false ? "S" : "—"}`).join(", ");
+          } else keyTxt = (ak.part3 && ak.part3[q.id]) || "—";
+          html += `<article class="lb-q-item">`;
+          html += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span><span class="lb-badge lb-badge-ok">Đáp án: ${escapeHtml(String(keyTxt))}</span></div>`;
+          html += `<div class="lb-q-stem">${q.stem_html}</div>`;
+          if (sols[q.id]) {
+            html += `<details open class="lb-sol-box"><summary class="lb-sol-summary">Lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
+          }
+          html += `</article>`;
+        }
+        els.subModalBody.innerHTML = html;
+        if (API && API.renderMathIn) API.renderMathIn(els.subModalBody);
+        els.subModal.classList.remove("hidden");
+        syncBodyModalLock();
+        if (els.subModalBody) els.subModalBody.scrollTop = 0;
+        setBanner("", "info");
+      } catch (err) { setBanner(err.message || "Không tải được đề & lời giải.", "err"); }
+      return;
+    }
+
+    const viewBtn = ev.target.closest("[data-view-res]");
+    if (viewBtn) { openExamResults(viewBtn.dataset.viewRes); return; }
+    const insBtn = ev.target.closest("[data-inspect-sub]");
+    if (insBtn) { inspectSubmission(insBtn.dataset.inspectSub); return; }
+    const delSubBtn = ev.target.closest("[data-del-sub]");
+    if (delSubBtn) {
+      if (authRole !== "super") {
+        setBanner("Chỉ Quản trị mới được phép xóa kết quả bài làm của học sinh.", "err");
+        return;
+      }
+      const subId = delSubBtn.dataset.delSub;
+      const stuName = delSubBtn.dataset.delSubName || subId;
+      if (!confirm(`Xóa kết quả bài làm của học sinh "${stuName}"? Thao tác này không thể hoàn tác.`)) return;
+      try {
+        await API.apiRequest(`/api/super/submissions/${encodeURIComponent(subId)}`, { method: "DELETE", headers: authHeaders() });
+        setBanner(`Đã xóa bài làm của học sinh "${stuName}".`, "ok");
+        if (activeResults && activeResults.exam) await openExamResults(activeResults.exam.code);
+        loadExams();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+
+    const delBtn = ev.target.closest("[data-del-code]");
+    if (delBtn) {
+      const code = delBtn.dataset.delCode;
+      const msg = authRole === "super"
+        ? `Xóa đề ${code} và toàn bộ bài nộp của học sinh?`
+        : `Xóa đề nháp ${code} (chưa có bài nộp)?`;
+      if (!confirm(msg)) return;
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, { method: "DELETE", headers: authHeaders() });
+        loadExams();
+      } catch (err) { setBanner(err.message, "err"); }
+    }
+  });
+
+  if (els.filterExamSubject) els.filterExamSubject.addEventListener("change", () => renderExamList(cachedExams));
+  if (els.filterExamGrade) els.filterExamGrade.addEventListener("change", () => renderExamList(cachedExams));
+  if (els.filterExamSearch) els.filterExamSearch.addEventListener("input", () => renderExamList(cachedExams));
+  if (els.filterResultClass) els.filterResultClass.addEventListener("change", renderFilteredSubmissionsAndStats);
+  if (els.sortResultBy) els.sortResultBy.addEventListener("change", renderFilteredSubmissionsAndStats);
+
+  els.examListBody.addEventListener("change", async (ev) => {
+    const subjSel = ev.target.closest("[data-subj-code]");
+    if (subjSel) {
+      const code = subjSel.dataset.subjCode;
+      const newSubj = subjSel.value;
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ subject: newSubj }),
+        });
+        const hit = cachedExams.find((x) => x.code === code);
+        if (hit) hit.subject = newSubj;
+        setBanner(newSubj ? `Đã gắn môn "${newSubj}" cho đề ${code}.` : `Đã bỏ chọn môn cho đề ${code}.`, "ok");
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const sel = ev.target.closest("[data-mode-code]");
+    if (!sel) return;
+    try {
+      await API.apiRequest(`/api/admin/exams/${encodeURIComponent(sel.dataset.modeCode)}`, {
+        method: "PATCH",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ result_mode: sel.value }),
+      });
+      setBanner(`Đã cập nhật chế độ xem kết quả cho đề ${sel.dataset.modeCode}.`, "ok");
+    } catch (err) { setBanner(err.message, "err"); }
+  });
+
+
+  function fmtKB(bytes) {
+    const b = Number(bytes || 0);
+    if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(b / 1024).toFixed(1)} KB`;
+  }
+
+  async function loadSuperPanel() {
+    if (authRole !== "super") return;
+    setBanner("Đang tải dữ liệu Quản trị tối cao...", "info");
+    try {
+      const [rStats, rTeachers, rSubjects] = await Promise.all([
+        API.apiRequest("/api/super/stats", { method: "GET", headers: authHeaders() }),
+        API.apiRequest("/api/super/teachers", { method: "GET", headers: authHeaders() }),
+        API.apiRequest("/api/super/subjects", { method: "GET", headers: authHeaders() }),
+      ]);
+      const st = await rStats.json();
+      const tc = await rTeachers.json();
+      const sb = await rSubjects.json();
+      allSubjects = sb.subjects || [];
+      syncSubjectControls();
+      renderSubjectChips(allSubjects);
+      setBanner("", "info");
+
+      const pct = ((st.total_bytes / st.quota_bytes) * 100).toFixed(3);
+      els.superStatsGrid.innerHTML =
+        `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">GIÁO VIÊN</div><div style="font-size:22px;font-weight:800;color:var(--lb-primary);">${st.teacher_count}</div></div>` +
+        `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">TỔNG SỐ ĐỀ</div><div style="font-size:22px;font-weight:800;">${st.exam_count}</div></div>` +
+        `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">TỔNG BÀI NỘP</div><div style="font-size:22px;font-weight:800;">${st.submission_count}</div></div>` +
+        `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">DUNG LƯỢNG D1</div><div style="font-size:18px;font-weight:800;color:var(--lb-accent);">${fmtKB(st.total_bytes)} / 5 GB (${pct}%)</div></div>`;
+
+      const list = tc.teachers || [];
+      if (!list.length) {
+        els.teacherListBody.innerHTML = `<tr><td colspan="6" style="color:var(--lb-muted);">Chưa có tài khoản giáo viên nào. Hãy tạo tài khoản ở khung trên.</td></tr>`;
+      } else {
+        els.teacherListBody.innerHTML = list.map((t) => `<tr>` +
+          `<td><code>${escapeHtml(t.username)}</code></td>` +
+          `<td><strong>${escapeHtml(t.full_name)}</strong></td>` +
+          `<td>${escapeHtml(t.subject)}</td>` +
+          `<td>${t.exam_count}</td>` +
+          `<td>${t.is_active ? '<span class="lb-badge lb-badge-ok">Đang mở</span>' : '<span class="lb-badge lb-badge-err">Đã khóa</span>'}</td>` +
+          `<td><div class="lb-row">` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-t-toggle="${escapeHtml(t.username)}" data-active="${t.is_active ? '1' : '0'}">${t.is_active ? "Khóa" : "Mở"}</button>` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-t-reset="${escapeHtml(t.username)}">Đổi MK</button>` +
+          `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-t-del="${escapeHtml(t.username)}">Xóa</button>` +
+          `</div></td></tr>`).join("");
+      }
+
+      const heavy = st.heavy_exams || [];
+      if (!heavy.length) {
+        els.heavyExamsBody.innerHTML = `<tr><td colspan="6" style="color:var(--lb-muted);">Chưa có đề nào trong hệ thống.</td></tr>`;
+      } else {
+        els.heavyExamsBody.innerHTML = heavy.map((h) => `<tr>` +
+          `<td><code>${escapeHtml(h.code)}</code></td>` +
+          `<td><strong>${escapeHtml(h.title)}</strong>${h.subject ? ` <span class="lb-subj-tag">${escapeHtml(h.subject)}</span>` : ""}</td>` +
+          `<td><code>${escapeHtml(h.owner_id || "admin")}</code></td>` +
+          `<td>${fmtKB(h.exam_bytes)}</td>` +
+          `<td>${h.sub_count} bài (${fmtKB(h.sub_bytes)})</td>` +
+          `<td><div class="lb-row">` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-clear-subs="${escapeHtml(h.code)}">Dọn bài nộp</button>` +
+          `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(h.code)}">Xóa đề</button>` +
+          `</div></td></tr>`).join("");
+      }
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  function refreshSubjectOrderNumbers() {
+    if (!els.subjectChipList) return;
+    const chips = els.subjectChipList.querySelectorAll(".lb-subject-chip");
+    for (let i = 0; i < chips.length; i++) {
+      const ord = chips[i].querySelector(".lb-subject-ord");
+      if (ord) ord.textContent = `${i + 1}.`;
+    }
+  }
+
+  function renderSubjectChips(list) {
+    if (els.subjectCountBadge) els.subjectCountBadge.textContent = `${list.length} môn`;
+    if (!els.subjectChipList) return;
+    if (!list.length) {
+      els.subjectChipList.innerHTML = `<span style="font-size:13px;color:var(--lb-muted);">Chưa có môn học nào. Hãy nhập tên môn ở ô trên để thêm.</span>`;
+      return;
+    }
+    els.subjectChipList.innerHTML = list.map((s, idx) =>
+      `<span class="lb-subject-chip" data-s-slug="${escapeHtml(s.slug)}">` +
+        `<span class="lb-subject-grip" title="Giữ và kéo để đổi thứ tự" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>` +
+        `<small class="lb-subject-ord">${idx + 1}.</small>` +
+        `<span class="lb-subject-name">${escapeHtml(s.name)}</span>` +
+        (s.exam_count ? `<small class="lb-subject-cnt">${s.exam_count}</small>` : "") +
+        `<button type="button" class="lb-subject-edit" data-s-edit="${escapeHtml(s.slug)}" data-s-name="${escapeHtml(s.name)}" title="Đổi tên môn ${escapeHtml(s.name)}" aria-label="Đổi tên môn ${escapeHtml(s.name)}"><i class="fas fa-pen"></i></button>` +
+        `<button type="button" class="lb-subject-del" data-s-del="${escapeHtml(s.slug)}" data-s-name="${escapeHtml(s.name)}" title="Xóa môn ${escapeHtml(s.name)}" aria-label="Xóa môn ${escapeHtml(s.name)}">&times;</button>` +
+      `</span>`
+    ).join("");
+  }
+
+  let _savingSubjectOrder = false;
+  async function saveSubjectOrderFromDom(initialSlugs) {
+    if (!els.subjectChipList || _savingSubjectOrder) return;
+    const newSlugs = Array.from(els.subjectChipList.querySelectorAll(".lb-subject-chip"))
+      .map((el) => el.dataset.sSlug)
+      .filter(Boolean);
+    if (!newSlugs.length) return;
+    const unchanged = newSlugs.length === initialSlugs.length && newSlugs.every((s, i) => s === initialSlugs[i]);
+    if (unchanged) return;
+
+    // Cập nhật ngay trên bộ nhớ & các ô chọn để giao diện mượt tức thì
+    const bySlug = new Map(allSubjects.map((s) => [s.slug, s]));
+    const reordered = [];
+    newSlugs.forEach((sl, i) => {
+      const item = bySlug.get(sl);
+      if (item) reordered.push(Object.assign({}, item, { sort_order: i + 1 }));
+    });
+    if (reordered.length === allSubjects.length) {
+      allSubjects = reordered;
+      syncSubjectControls();
+    }
+
+    _savingSubjectOrder = true;
+    try {
+      await API.apiRequest("/api/super/subjects/reorder", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ slugs: newSlugs }),
+      });
+      setBanner("Đã lưu thứ tự môn học mới.", "ok");
+    } catch (err) {
+      setBanner(err.message || "Không thể lưu thứ tự môn học.", "err");
+      loadSuperPanel();
+    } finally {
+      _savingSubjectOrder = false;
+    }
+  }
+
+  // Kéo thả sắp xếp chip môn học (chuột PC giữ kéo bất kỳ đâu trên chip; điện thoại kéo nút ⋮⋮ hoặc giữ nhẹ 220ms)
+  function initSubjectChipDrag() {
+    const container = els.subjectChipList;
+    if (!container || container.dataset.dragReady === "1") return;
+    container.dataset.dragReady = "1";
+
+    let dragState = null;
+
+    function placeGhost(x, y) {
+      if (!dragState || !dragState.ghost) return;
+      const gx = Math.round(x - dragState.offsetX);
+      const gy = Math.round(y - dragState.offsetY);
+      dragState.ghost.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
+    }
+
+    function reorderUnderPointer(clientX, clientY) {
+      if (!dragState || !dragState.chip) return;
+      const dragging = dragState.chip;
+      const chips = Array.from(container.querySelectorAll(".lb-subject-chip"));
+      if (chips.length < 2) return;
+
+      let target = null;
+      let insertAfter = false;
+
+      // 1. Ưu tiên chip đang nằm trực tiếp dưới con trỏ
+      for (let i = 0; i < chips.length; i++) {
+        const el = chips[i];
+        if (el === dragging) continue;
+        const r = el.getBoundingClientRect();
+        if (clientX >= r.left - 4 && clientX <= r.right + 4 && clientY >= r.top - 4 && clientY <= r.bottom + 4) {
+          target = el;
+          insertAfter = clientX > (r.left + r.width / 2);
+          break;
+        }
+      }
+
+      // 2. Nếu trỏ ra khoảng trống đầu/cuối cùng hàng ngang
+      if (!target) {
+        let bestDist = Infinity;
+        for (let i = 0; i < chips.length; i++) {
+          const el = chips[i];
+          if (el === dragging) continue;
+          const r = el.getBoundingClientRect();
+          if (clientY >= r.top - 8 && clientY <= r.bottom + 8) {
+            const cx = r.left + r.width / 2;
+            const d = Math.abs(clientX - cx);
+            if (d < bestDist) {
+              bestDist = d;
+              target = el;
+              insertAfter = clientX > cx;
+            }
+          }
+        }
+      }
+
+      if (!target) return;
+      const refNode = insertAfter ? target.nextSibling : target;
+      if (refNode !== dragging && target !== dragging) {
+        if (refNode) container.insertBefore(dragging, refNode);
+        else container.appendChild(dragging);
+        refreshSubjectOrderNumbers();
+      }
+    }
+
+    function beginDrag(ev) {
+      if (!dragState || dragState.active) return;
+      const chip = dragState.chip;
+      const rect = chip.getBoundingClientRect();
+      dragState.active = true;
+      dragState.offsetX = ev.clientX - rect.left;
+      dragState.offsetY = ev.clientY - rect.top;
+
+      const ghost = chip.cloneNode(true);
+      ghost.classList.add("lb-subject-ghost");
+      ghost.style.width = `${Math.ceil(rect.width)}px`;
+      document.body.appendChild(ghost);
+      dragState.ghost = ghost;
+
+      chip.classList.add("is-dragging");
+      container.classList.add("is-sorting");
+      placeGhost(ev.clientX, ev.clientY);
+    }
+
+    function onMove(ev) {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      const dx = ev.clientX - dragState.startX;
+      const dy = ev.clientY - dragState.startY;
+      const dist = Math.hypot(dx, dy);
+
+      if (!dragState.active) {
+        if (dragState.isTouchHold) {
+          if (dist > 8) {
+            cleanup(false);
+          }
+          return;
+        }
+        if (dist < 4) return;
+        beginDrag(ev);
+      }
+
+      if (ev.cancelable) ev.preventDefault();
+      placeGhost(ev.clientX, ev.clientY);
+      reorderUnderPointer(ev.clientX, ev.clientY);
+    }
+
+    function cleanup(shouldSave) {
+      if (!dragState) return;
+      const st = dragState;
+      dragState = null;
+      if (st.holdTimer) clearTimeout(st.holdTimer);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onCancel);
+      if (st.ghost && st.ghost.parentNode) st.ghost.parentNode.removeChild(st.ghost);
+      if (st.chip) st.chip.classList.remove("is-dragging");
+      container.classList.remove("is-sorting");
+      refreshSubjectOrderNumbers();
+      if (shouldSave && st.active) {
+        saveSubjectOrderFromDom(st.initialSlugs);
+      }
+    }
+
+    function onEnd(ev) {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      cleanup(true);
+    }
+
+    function onCancel(ev) {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      cleanup(false);
+    }
+
+    container.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 && ev.pointerType === "mouse") return;
+      if (ev.target.closest("button")) return;
+      const chip = ev.target.closest(".lb-subject-chip");
+      if (!chip || !container.contains(chip)) return;
+
+      const isGrip = Boolean(ev.target.closest(".lb-subject-grip"));
+      const isMouse = ev.pointerType === "mouse";
+      if (!isMouse && !isGrip && ev.pointerType !== "touch" && ev.pointerType !== "pen") return;
+
+      const initialSlugs = Array.from(container.querySelectorAll(".lb-subject-chip"))
+        .map((el) => el.dataset.sSlug)
+        .filter(Boolean);
+      if (initialSlugs.length < 2) return;
+
+      if (isMouse || isGrip) {
+        if (ev.cancelable) ev.preventDefault();
+      }
+
+      dragState = {
+        pointerId: ev.pointerId,
+        chip,
+        ghost: null,
+        active: false,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offsetX: 0,
+        offsetY: 0,
+        initialSlugs,
+        isTouchHold: !isMouse && !isGrip,
+        holdTimer: null,
+      };
+
+      if (dragState.isTouchHold) {
+        const snapEv = { clientX: ev.clientX, clientY: ev.clientY };
+        dragState.holdTimer = setTimeout(() => {
+          if (dragState && !dragState.active) {
+            beginDrag(snapEv);
+          }
+        }, 220);
+      }
+
+      window.addEventListener("pointermove", onMove, { passive: false });
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onCancel);
+    });
+  }
+
+  async function createSubject() {
+    if (!els.sNewName) return;
+    const name = els.sNewName.value.trim();
+    if (!name) {
+      setBanner("Vui lòng nhập tên môn học cần thêm.", "warn");
+      els.sNewName.focus();
+      return;
+    }
+    try {
+      await API.apiRequest("/api/super/subjects", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ name }),
+      });
+      els.sNewName.value = "";
+      setBanner(`Đã thêm môn học "${name}".`, "ok");
+      loadSuperPanel();
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  async function createTeacher() {
+    const username = els.tNewUser.value.trim();
+    const full_name = els.tNewName.value.trim();
+    const subject = els.tNewSubj.value.trim();
+    const password = els.tNewPass.value.trim();
+    if (!username || !full_name || !password) {
+      setBanner("Vui lòng điền Tên đăng nhập, Họ tên và Mật khẩu giáo viên.", "warn");
+      return;
+    }
+    try {
+      await API.apiRequest("/api/super/teachers", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ username, full_name, subject, password }),
+      });
+      els.tNewUser.value = "";
+      els.tNewName.value = "";
+      els.tNewSubj.value = "";
+      els.tNewPass.value = "";
+      setBanner(`Đã tạo tài khoản giáo viên "${username}".`, "ok");
+      loadSuperPanel();
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  async function downloadBackup() {
+    setBanner("Đang tạo bản sao lưu JSON toàn hệ thống...", "info");
+    try {
+      const resp = await API.apiRequest("/api/super/backup.json", { method: "GET", headers: authHeaders(), timeoutMs: 60000 });
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `lambai_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setBanner("Đã tải xong bản sao lưu JSON.", "ok");
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  els.loginModeSuper.addEventListener("click", () => setLoginMode("super"));
+  els.loginModeTeacher.addEventListener("click", () => setLoginMode("teacher"));
+  els.inputUser.addEventListener("keydown", (e) => { if (e.key === "Enter") { if (els.inputPass.value.trim()) doLogin(); else els.inputPass.focus(); } });
+  els.inputPass.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+  els.tabBtnSuper.addEventListener("click", () => switchTab("super"));
+  els.btnSuperRefresh.addEventListener("click", loadSuperPanel);
+  els.btnSuperBackup.addEventListener("click", downloadBackup);
+  if (els.btnCreateSubject) els.btnCreateSubject.addEventListener("click", createSubject);
+  initSubjectChipDrag();
+  if (els.sNewName) els.sNewName.addEventListener("keydown", (e) => { if (e.key === "Enter") createSubject(); });
+  els.btnCreateTeacher.addEventListener("click", createTeacher);
+
+  document.addEventListener("click", async (ev) => {
+    const editExBtn = ev.target.closest("[data-edit-exam]");
+    if (editExBtn) {
+      const code = editExBtn.dataset.editExam;
+      const ex = cachedExams.find((x) => x.code === code);
+      if (!ex || !els.examEditModal) return;
+      editingExamCode = code;
+      syncSubjectControls();
+      els.editExamTitle.value = ex.title || "";
+      if (ex.subject && !Array.from(els.editExamSubject.options).some((o) => o.value === ex.subject)) {
+        const opt = document.createElement("option");
+        opt.value = ex.subject;
+        opt.textContent = ex.subject;
+        els.editExamSubject.appendChild(opt);
+      }
+      els.editExamSubject.value = ex.subject || "";
+      els.editExamGrade.value = ex.grade || "";
+      els.editExamMaxAttempts.checked = Number(ex.max_attempts) === 1;
+      els.editExamShuffleQ.checked = Boolean(ex.shuffle_questions);
+      els.editExamOpenAt.value = isoToLocalInput(ex.open_at);
+      els.editExamCloseAt.value = isoToLocalInput(ex.close_at);
+      if (els.editExamMsg) els.editExamMsg.classList.add("hidden");
+      els.examEditModal.classList.remove("hidden");
+      syncBodyModalLock();
+      els.editExamTitle.focus();
+      return;
+    }
+    const sEdit = ev.target.closest("[data-s-edit]");
+    if (sEdit) {
+      const slug = sEdit.dataset.sEdit;
+      const oldName = sEdit.dataset.sName || "";
+      const nextName = prompt(`Nhập tên mới cho môn "${oldName}" (các đề đang gắn môn này sẽ tự cập nhật theo):`, oldName);
+      if (!nextName || !nextName.trim() || nextName.trim() === oldName) return;
+      try {
+        await API.apiRequest(`/api/super/subjects/${encodeURIComponent(slug)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ name: nextName.trim() }),
+        });
+        setBanner(`Đã đổi tên môn "${oldName}" thành "${nextName.trim()}" và đồng bộ các đề liên quan.`, "ok");
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const sDel = ev.target.closest("[data-s-del]");
+    if (sDel) {
+      const slug = sDel.dataset.sDel;
+      const sName = sDel.dataset.sName || slug;
+      if (!confirm(`Xóa môn "${sName}" khỏi danh sách? (Các đề cũ đã tạo vẫn giữ nguyên tên môn)`)) return;
+      try {
+        await API.apiRequest(`/api/super/subjects/${encodeURIComponent(slug)}`, { method: "DELETE", headers: authHeaders() });
+        setBanner(`Đã xóa môn "${sName}".`, "ok");
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const tTog = ev.target.closest("[data-t-toggle]");
+    if (tTog) {
+      const u = tTog.dataset.tToggle;
+      const isAct = tTog.dataset.active === "1";
+      try {
+        await API.apiRequest(`/api/super/teachers/${encodeURIComponent(u)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ is_active: !isAct }),
+        });
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const tRes = ev.target.closest("[data-t-reset]");
+    if (tRes) {
+      const u = tRes.dataset.tReset;
+      const np = prompt(`Nhập mật khẩu mới cho giáo viên "${u}" (tối thiểu 4 ký tự):`);
+      if (!np || np.trim().length < 4) return;
+      try {
+        await API.apiRequest(`/api/super/teachers/${encodeURIComponent(u)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ password: np.trim() }),
+        });
+        setBanner(`Đã đổi mật khẩu cho giáo viên "${u}".`, "ok");
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const tDel = ev.target.closest("[data-t-del]");
+    if (tDel) {
+      const u = tDel.dataset.tDel;
+      if (!confirm(`Xóa tài khoản giáo viên "${u}"? (Các đề đã tạo vẫn được giữ lại để Quản trị tối cao xử lý)`)) return;
+      try {
+        await API.apiRequest(`/api/super/teachers/${encodeURIComponent(u)}`, { method: "DELETE", headers: authHeaders() });
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const cBtn = ev.target.closest("[data-clean]");
+    if (cBtn) {
+      const action = cBtn.dataset.clean;
+      const days = parseInt(els.cleanDays.value, 10) || 90;
+      if (!confirm(`Xác nhận thực hiện dọn dẹp (${cBtn.textContent.trim()} — mốc ${days} ngày)? Dữ liệu đã xóa không thể khôi phục.`)) return;
+      try {
+        const resp = await API.apiRequest("/api/super/cleanup", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ action, days }),
+        });
+        const r = await resp.json();
+        setBanner(r.message, "ok");
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const csBtn = ev.target.closest("[data-clear-subs]");
+    if (csBtn) {
+      const code = csBtn.dataset.clearSubs;
+      if (!confirm(`Xóa toàn bộ bài nộp của đề "${code}" (vẫn giữ nguyên đề gốc)?`)) return;
+      try {
+        const resp = await API.apiRequest("/api/super/cleanup", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ action: "clear_exam_submissions", exam_code: code }),
+        });
+        const r = await resp.json();
+        setBanner(r.message, "ok");
+        loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+    }
+  });
+
+  // Teacher self-change password modal
+  if (els.btnChangePass && els.passModal) {
+    els.btnChangePass.addEventListener("click", () => {
+      els.pwOld.value = "";
+      els.pwNew.value = "";
+      els.pwConfirm.value = "";
+      els.pwMsg.classList.add("hidden");
+      els.passModal.classList.remove("hidden");
+      syncBodyModalLock();
+      els.pwOld.focus();
+    });
+    els.btnClosePassModal.addEventListener("click", closePassModal);
+    els.btnCancelPassModal.addEventListener("click", closePassModal);
+    els.passModal.addEventListener("click", (ev) => { if (ev.target === els.passModal) closePassModal(); });
+    const submitPwChange = async () => {
+      const oldP = els.pwOld.value.trim();
+      const newP = els.pwNew.value.trim();
+      const cfmP = els.pwConfirm.value.trim();
+      const showPwErr = (m) => { els.pwMsg.className = "lb-banner lb-banner-err"; els.pwMsg.textContent = m; };
+      if (!oldP) { showPwErr("Vui lòng nhập mật khẩu hiện tại."); els.pwOld.focus(); return; }
+      if (newP.length < 4) { showPwErr("Mật khẩu mới tối thiểu 4 ký tự."); els.pwNew.focus(); return; }
+      if (newP !== cfmP) { showPwErr("Mật khẩu xác nhận không khớp."); els.pwConfirm.focus(); return; }
+      els.btnSavePassModal.disabled = true;
+      try {
+        await API.apiRequest("/api/admin/change-password", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ old_password: oldP, new_password: newP }),
+        });
+        closePassModal();
+        setBanner("Đã đổi mật khẩu tài khoản thành công.", "ok");
+      } catch (err) {
+        showPwErr(err.message || "Không thể đổi mật khẩu.");
+      } finally {
+        els.btnSavePassModal.disabled = false;
+      }
+    };
+    els.btnSavePassModal.addEventListener("click", submitPwChange);
+    els.pwConfirm.addEventListener("keydown", (e) => { if (e.key === "Enter") submitPwChange(); });
+  }
+
+  // Quick edit exam settings modal
+  if (els.examEditModal) {
+    els.btnCloseExamEdit.addEventListener("click", closeExamEditModal);
+    els.btnCancelExamEdit.addEventListener("click", closeExamEditModal);
+    els.examEditModal.addEventListener("click", (ev) => { if (ev.target === els.examEditModal) closeExamEditModal(); });
+    els.btnClearExamSchedule.addEventListener("click", () => {
+      els.editExamOpenAt.value = "";
+      els.editExamCloseAt.value = "";
+    });
+    els.btnSaveExamEdit.addEventListener("click", async () => {
+      if (!editingExamCode) return;
+      const title = els.editExamTitle.value.trim();
+      const showExErr = (m) => { els.editExamMsg.className = "lb-banner lb-banner-err"; els.editExamMsg.textContent = m; };
+      if (!title) { showExErr("Tên đề thi không được để trống."); els.editExamTitle.focus(); return; }
+      const openIso = localInputToIso(els.editExamOpenAt.value);
+      const closeIso = localInputToIso(els.editExamCloseAt.value);
+      if (openIso && closeIso && Date.parse(closeIso) <= Date.parse(openIso)) {
+        showExErr("Giờ đóng đề phải sau giờ mở đề.");
+        return;
+      }
+      els.btnSaveExamEdit.disabled = true;
+      try {
+        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(editingExamCode)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            title,
+            subject: els.editExamSubject.value.trim(),
+            grade: els.editExamGrade.value.trim(),
+            max_attempts: els.editExamMaxAttempts.checked ? 1 : 0,
+            shuffle_questions: els.editExamShuffleQ.checked,
+            open_at: openIso,
+            close_at: closeIso,
+          }),
+        });
+        const savedCode = editingExamCode;
+        closeExamEditModal();
+        setBanner(`Đã lưu cập nhật cho đề ${savedCode}.`, "ok");
+        await loadExams();
+      } catch (err) {
+        showExErr(err.message || "Không thể lưu thay đổi.");
+      } finally {
+        els.btnSaveExamEdit.disabled = false;
+      }
+    });
+  }
+
+  if (authToken) {
+    applyRoleUI();
+    els.viewLogin.classList.add("hidden");
+    els.viewDashboard.classList.remove("hidden");
+    loadSubjects();
+  } else {
+    setLoginMode("teacher");
+  }
+})();
