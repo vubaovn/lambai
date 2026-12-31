@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Làm Bài — Phòng làm bài trực tuyến | Hệ sinh thái Chấm TN VB</title>
-  <meta name="description" content="Làm Bài thuộc hệ sinh thái Chấm TN VB (lambai.chamthi.io.vn): phòng thi và làm bài trắc nghiệm trực tuyến chuẩn cấu trúc GDPT 2018 (Phần I, II, III), đồng bộ đề Word TRONDE." />
-  <meta name="author" content="Lê Văn Chuyên — Hệ sinh thái Chấm TN VB" />
+  <title>Làm Bài — Phòng làm bài trực tuyến | Hệ sinh thái Chấm Thi VB</title>
+  <meta name="description" content="Làm Bài thuộc hệ sinh thái Chấm Thi VB (lambai.chamthi.io.vn): phòng thi và làm bài trắc nghiệm trực tuyến chuẩn cấu trúc GDPT 2018 (Phần I, II, III), đồng bộ đề Word TRONDE." />
+  <meta name="author" content="Lê Văn Chuyên — Hệ sinh thái Chấm Thi VB" />
   <meta name="theme-color" content="#5000ff" />
   <link rel="icon" type="image/svg+xml" href="https://cdn.chamthi.io.vn/logos/lambai.svg" />
   <link rel="apple-touch-icon" href="https://cdn.chamthi.io.vn/logos/lambai.svg" />
@@ -14,18 +14,18 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
-  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d11" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d47" />
+  <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d48" />
 </head>
 <body>
-  <!-- Topbar đồng bộ hệ sinh thái Chấm TN VB -->
+  <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
   <div class="vb-topbar no-print" data-exam-focus-hide="1">
     <div class="vb-container vb-topbar-inner">
       <div class="vb-topbar-left">
         <span class="vb-status-pill" id="versionPill" title="LÀM BÀI">
           <i class="fas fa-bolt"></i> <span id="versionPillText">LÀM BÀI</span>
         </span>
-        <span class="topbar-desc vb-topbar-hide-sm">Làm bài trắc nghiệm trực tuyến — Đồng bộ đề Word TRONDE &amp; Chấm TN VB</span>
+        <span class="topbar-desc vb-topbar-hide-sm">Làm bài trắc nghiệm trực tuyến — Đồng bộ đề Word TRONDE &amp; Chấm Thi VB</span>
       </div>
       <div class="vb-topbar-right">
         <a href="https://zalo.me/g/8vanhlxkwuwbrzn88hrn" target="_blank" rel="noopener noreferrer">
@@ -56,14 +56,14 @@
         <a data-vb-key="web-cham" href="https://web.chamthi.io.vn/" target="_blank" rel="noopener" class="vb-nav-btn vb-nav-webcham" title="Chấm phiếu trắc nghiệm trực tiếp trên trình duyệt">
           <span class="vb-fd-ico" aria-hidden="true"><img src="https://cdn.chamthi.io.vn/logos/web-cham-tn-vb.svg" alt="" width="17" height="17" style="display:block;border-radius:4px;" /></span> CHẤM BÀI
         </a>
-        <div data-vb-key="chamtn" class="vb-has-dropdown">
-          <a href="https://www.chamthi.io.vn/" class="vb-nav-btn vb-nav-chamtn">
-            <span class="vb-chamtn-ico" aria-hidden="true"><img src="https://cdn.chamthi.io.vn/logos/vubao-chamtn.svg" alt="" width="14" height="14" style="display:block;" /></span> CHẤM TN VB <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
+        <div data-vb-key="chamthivb" class="vb-has-dropdown">
+          <a href="https://www.chamthi.io.vn/" class="vb-nav-btn vb-nav-chamthivb">
+            <span class="vb-chamthivb-ico" aria-hidden="true"><img src="https://cdn.chamthi.io.vn/logos/vubao-chamtn.svg" alt="" width="14" height="14" style="display:block;" /></span> CHẤM THI VB <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
           </a>
           <div class="vb-nav-dropdown">
             <div class="vb-nav-dropdown-inner">
-              <a href="https://www.chamthi.io.vn/" class="vb-sub-chamtn"><i class="fas fa-globe"></i> Cổng thông tin</a>
-              <a href="https://play.google.com/store/apps/details?id=vn.edu.chamtnvb2025" class="vb-sub-green"><i class="fab fa-google-play"></i> App Chấm TN VB</a>
+              <a href="https://www.chamthi.io.vn/" class="vb-sub-chamthivb"><i class="fas fa-globe"></i> Cổng thông tin</a>
+              <a href="https://play.google.com/store/apps/details?id=vn.edu.chamtnvb2025" class="vb-sub-green"><i class="fab fa-google-play"></i> App Chấm Thi VB</a>
               <a href="https://phieu.chamthi.io.vn/" class="vb-sub-teal"><i class="fas fa-th-list"></i> Thiết kế phiếu</a>
               <a href="https://www.chamthi.io.vn/p/mauphieu.html" class="vb-sub-amber"><i class="fas fa-file-pdf"></i> Mẫu phiếu chấm</a>
             </div>
@@ -75,7 +75,7 @@
           </a>
           <div class="vb-nav-dropdown">
             <div class="vb-nav-dropdown-inner">
-              <a href="https://tronde.chamthi.io.vn/" class="vb-sub-chamtn"><i class="fas fa-file-word vb-word-ico"></i> TRONDE Word</a>
+              <a href="https://tronde.chamthi.io.vn/" class="vb-sub-chamthivb"><i class="fas fa-file-word vb-word-ico"></i> TRONDE Word</a>
               <a href="https://tronde.chamthi.io.vn/tex" class="vb-sub-teal"><i class="fas fa-file-code"></i> TRONDE .TEX</a>
             </div>
           </div>
@@ -105,8 +105,8 @@
         <a data-vb-key="web-cham" href="https://web.chamthi.io.vn/" target="_blank" rel="noopener" class="vb-nav-btn vb-nav-webcham">
           <span class="vb-fd-ico" aria-hidden="true"><img src="https://cdn.chamthi.io.vn/logos/web-cham-tn-vb.svg" alt="" width="17" height="17" style="display:block;border-radius:4px;" /></span> CHẤM BÀI
         </a>
-        <button data-vb-key="chamtn" type="button" aria-expanded="false" id="ctMobileChamTnBtn" class="vb-nav-btn vb-nav-chamtn vb-drawer-sub-toggle" data-vb-sub="chamtn">
-          <span class="vb-chamtn-ico" aria-hidden="true"><img src="https://cdn.chamthi.io.vn/logos/vubao-chamtn.svg" alt="" width="14" height="14" style="display:block;" /></span> CHẤM TN VB <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
+        <button data-vb-key="chamthivb" type="button" aria-expanded="false" id="ctMobileChamThiBtn" class="vb-nav-btn vb-nav-chamthivb vb-drawer-sub-toggle" data-vb-sub="chamthivb">
+          <span class="vb-chamthivb-ico" aria-hidden="true"><img src="https://cdn.chamthi.io.vn/logos/vubao-chamtn.svg" alt="" width="14" height="14" style="display:block;" /></span> CHẤM THI VB <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
         </button>
         <button data-vb-key="tronde" type="button" aria-expanded="false" id="ctMobileTronDeBtn" class="vb-nav-btn vb-nav-link-gold vb-drawer-sub-toggle" data-vb-sub="tronde">
           <i class="fas fa-random"></i> TRỘN ĐỀ <i class="fas fa-caret-down" style="font-size:11px;opacity:0.9;"></i>
@@ -118,14 +118,14 @@
           <i class="fas fa-tools"></i> TIỆN ÍCH
         </a>
       </div>
-      <div class="vb-drawer-subpanel" data-vb-layout="balanced-wrap" data-vb-sub-for="chamtn" id="ctMobileChamTnSub">
-        <a href="https://www.chamthi.io.vn/" class="vb-sub-chamtn"><i class="fas fa-globe"></i> Cổng thông tin</a>
-        <a href="https://play.google.com/store/apps/details?id=vn.edu.chamtnvb2025" class="vb-sub-green"><i class="fab fa-google-play"></i> App Chấm TN VB</a>
+      <div class="vb-drawer-subpanel" data-vb-layout="balanced-wrap" data-vb-sub-for="chamthivb" id="ctMobileChamThiSub">
+        <a href="https://www.chamthi.io.vn/" class="vb-sub-chamthivb"><i class="fas fa-globe"></i> Cổng thông tin</a>
+        <a href="https://play.google.com/store/apps/details?id=vn.edu.chamtnvb2025" class="vb-sub-green"><i class="fab fa-google-play"></i> App Chấm Thi VB</a>
         <a href="https://phieu.chamthi.io.vn/" class="vb-sub-teal"><i class="fas fa-th-list"></i> Thiết kế phiếu</a>
         <a href="https://www.chamthi.io.vn/p/mauphieu.html" class="vb-sub-amber"><i class="fas fa-file-pdf"></i> Mẫu phiếu chấm</a>
       </div>
       <div class="vb-drawer-subpanel" data-vb-layout="balanced-wrap" data-vb-sub-for="tronde" id="ctMobileTronDeSub">
-        <a href="https://tronde.chamthi.io.vn/" class="vb-sub-chamtn"><i class="fas fa-file-word vb-word-ico"></i> TRONDE Word</a>
+        <a href="https://tronde.chamthi.io.vn/" class="vb-sub-chamthivb"><i class="fas fa-file-word vb-word-ico"></i> TRONDE Word</a>
         <a href="https://tronde.chamthi.io.vn/tex" class="vb-sub-teal"><i class="fas fa-file-code"></i> TRONDE .TEX</a>
       </div>
     </div>
@@ -280,7 +280,7 @@
       <div class="vb-footer-brand">
         <img src="https://cdn.chamthi.io.vn/logos/lambai.svg" alt="Làm Bài" class="vb-footer-logo-img" width="38" height="38" />
         <div>
-          <div class="vb-footer-title">Làm Bài — Hệ sinh thái Chấm TN VB</div>
+          <div class="vb-footer-title">Làm Bài — Hệ sinh thái Chấm Thi VB</div>
           <div class="vb-footer-sub">Phòng làm bài trắc nghiệm trực tuyến chuẩn cấu trúc GDPT 2018</div>
         </div>
       </div>
@@ -305,23 +305,23 @@
     <div class="vb-footer-bottom">
       <div class="vb-container vb-footer-bottom-inner">
         <div><strong>Design by Lê Văn Chuyên — THPT Hiệp Hòa số 3</strong></div>
-        <div><strong>Làm Bài Trực Tuyến · Đồng bộ TRONDE &amp; Chấm TN VB</strong></div>
+        <div><strong>Làm Bài Trực Tuyến · Đồng bộ TRONDE &amp; Chấm Thi VB</strong></div>
       </div>
     </div>
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d47"></script>
-  <script src="app.js?v=v10b1d47"></script>
+  <script src="api.js?v=v10b1d48"></script>
+  <script src="app.js?v=v10b1d48"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d47",
+      ADMIN_VBD: "v1.0-b1-d48",
       HOLD_MS: 5000
     };
   </script>
-  <script src="https://cdn.chamthi.io.vn/shell/vb-shell.v1.js?v=v11b2d11"></script>
+  <script src="https://cdn.chamthi.io.vn/shell/vb-shell.v1.js?v=v11b2d12"></script>
 </body>
 </html>

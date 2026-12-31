@@ -1,6 +1,6 @@
 # Làm Bài VB (`lambai.chamthi.io.vn`)
 
-Ứng dụng web làm bài trắc nghiệm trực tuyến thuộc hệ sinh thái **Chấm TN VB (`chamthi.io.vn`)**, hỗ trợ tải trực tiếp đề gốc `.docx` soạn theo chuẩn **TRONDE** (cấu trúc 3 phần GDPT 2018), tự động nhận diện đáp án, tạo link cho học sinh làm bài, chấm điểm tự động và xuất kết quả (Excel `.xlsx` + Phiếu kết quả PDF).
+Ứng dụng web làm bài trắc nghiệm trực tuyến thuộc hệ sinh thái **Chấm Thi VB (`chamthi.io.vn`)**, hỗ trợ tải trực tiếp đề gốc `.docx` soạn theo chuẩn **TRONDE** (cấu trúc 3 phần GDPT 2018), tự động nhận diện đáp án, tạo link cho học sinh làm bài, chấm điểm tự động và xuất kết quả (Excel `.xlsx` + Phiếu kết quả PDF).
 
 ## Triển khai nhanh (GitHub + Cloudflare Pages + Render)
 
