@@ -212,6 +212,7 @@ class UpdateExamReq(BaseModel):
     result_mode: Optional[str] = Field(default=None, pattern="^(immediate|score_only|locked)$")
     is_active: Optional[bool] = None
     duration_min: Optional[int] = Field(default=None, ge=1, le=360)
+    answer_key: Optional[Dict[str, Any]] = None
 
 
 class SubmitReq(BaseModel):
@@ -298,7 +299,16 @@ def patch_exam(code: str, req: UpdateExamReq, _: bool = Depends(_verify_token)):
     )
     if not ok:
         raise HTTPException(status_code=404, detail="Không tìm thấy mã đề.")
-    return {"status": "updated", "code": code}
+    regraded_count = 0
+    if req.answer_key is not None:
+        store.update_exam_answer_key(code, req.answer_key)
+        updated_ex = store.get_exam(code)
+        if updated_ex:
+            for sub in store.list_submissions(code):
+                g = grade_submission(updated_ex, sub.get("answers") or {})
+                store.update_submission_grade(sub["id"], g)
+                regraded_count += 1
+    return {"status": "updated", "code": code, "regraded_count": regraded_count}
 
 
 @app.delete("/api/admin/exams/{code}")

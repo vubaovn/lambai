@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d48");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d49");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -714,6 +714,7 @@
         `<td><div class="lb-row">` +
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-view-res="${escapeHtml(ex.code)}">Xem KQ</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-preview-code="${escapeHtml(ex.code)}">Xem đề &amp; LG</button>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-edit-ak-code="${escapeHtml(ex.code)}" title="Sửa đáp án và tự động chấm lại bài đã nộp">Sửa ĐA</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
         ((isSuper || (ex.submission_count || 0) === 0) ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
@@ -1235,6 +1236,12 @@
         setBanner(nextActive ? `Đã mở lại phòng thi ${code}.` : `Đã khóa phòng thi ${code} (chặn vào thi & nộp muộn).`, "ok");
         await loadExams();
       } catch (err) { setBanner(err.message || "Không thể đổi trạng thái phòng thi.", "err"); }
+      return;
+    }
+
+    const editAkBtn = ev.target.closest("[data-edit-ak-code]");
+    if (editAkBtn) {
+      openAkEditModal(editAkBtn.dataset.editAkCode);
       return;
     }
 
@@ -1969,4 +1976,190 @@
   } else {
     setLoginMode("teacher");
   }
+
+  let akEditState = null;
+
+  function closeAkEditModal() {
+    const m = document.getElementById("akEditModal");
+    if (m) m.classList.add("hidden");
+    akEditState = null;
+    syncBodyModalLock();
+  }
+
+  function renderAkEditGrid() {
+    const box = document.getElementById("akEditContainer");
+    if (!box || !akEditState) return;
+    const qs = akEditState.questions || [];
+    const key = akEditState.answer_key || { part1: {}, part2: {}, part3: {} };
+    const p1 = qs.filter((q) => q.part === 1);
+    const p2 = qs.filter((q) => q.part === 2);
+    const p3 = qs.filter((q) => q.part === 3);
+    let html = "";
+    if (p1.length) {
+      html += `<div class="lb-key-sec-title">Phần I — Trắc nghiệm nhiều lựa chọn (${p1.length} câu)</div><div class="lb-key-grid-p1">`;
+      html += p1.map((q) => {
+        const val = String((key.part1 && key.part1[q.id]) || "").trim();
+        const miss = !val ? " is-missing" : "";
+        return `<div class="lb-key-cell${miss}" data-ak-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span>` +
+          `<select class="lb-key-sel" data-ak-p1="${q.id}" aria-label="Đáp án Phần 1 Câu ${q.number}">` +
+          ["", "A", "B", "C", "D"].map((o) => `<option value="${o}"${o === val ? " selected" : ""}>${o || "—"}</option>`).join("") +
+          `</select></div>`;
+      }).join("") + `</div>`;
+    }
+    if (p2.length) {
+      html += `<div class="lb-key-sec-title">Phần II — Trắc nghiệm Đúng / Sai (${p2.length} câu)</div><div class="lb-key-grid-p2">`;
+      html += p2.map((q) => {
+        const m = (key.part2 && key.part2[q.id]) || {};
+        const subs = ["a", "b", "c", "d"].filter((k) => q.options && q.options[k] !== undefined);
+        const miss = !(subs.length > 0 && subs.every((k) => typeof m[k] === "boolean")) ? " is-missing" : "";
+        const itemsHtml = subs.map((k) => {
+          const isT = Boolean(m[k]);
+          return `<label class="lb-key-sub"><span>${k})</span><select class="lb-key-sel-sm" data-ak-p2="${q.id}" data-sub="${k}"><option value="true"${isT ? " selected" : ""}>Đ</option><option value="false"${!isT ? " selected" : ""}>S</option></select></label>`;
+        }).join("");
+        return `<div class="lb-key-cell lb-key-cell-p2${miss}" data-ak-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span><div class="lb-key-sub-row">${itemsHtml}</div></div>`;
+      }).join("") + `</div>`;
+    }
+    if (p3.length) {
+      html += `<div class="lb-key-sec-title">Phần III — Trả lời ngắn (${p3.length} câu)</div><div class="lb-key-grid-p3">`;
+      html += p3.map((q) => {
+        const raw = String((key.part3 && key.part3[q.id]) || "").trim();
+        const miss = !raw ? " is-missing" : "";
+        return `<div class="lb-key-cell lb-key-cell-p3${miss}" data-ak-cell="${q.id}">` +
+          `<span class="lb-key-q">C${q.number}</span>` +
+          `<input class="lb-key-inp" type="text" data-ak-p3="${q.id}" value="${escapeHtml(raw)}" placeholder="Đáp số"></div>`;
+      }).join("") + `</div>`;
+    }
+    box.innerHTML = html || `<div style="font-size:13px;color:var(--lb-muted);">Đề này chưa có câu hỏi nào.</div>`;
+  }
+
+  async function openAkEditModal(code) {
+    setBanner("Đang tải đáp án đề thi...", "info");
+    try {
+      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
+        method: "GET",
+        headers: authHeaders(),
+      });
+      const data = await resp.json();
+      const ex = data.exam || {};
+      const subsCount = (data.submissions || []).length;
+      const ak = ex.answer_key || {};
+      akEditState = {
+        code: ex.code || code,
+        title: ex.title || code,
+        questions: ex.questions || [],
+        subsCount,
+        answer_key: {
+          part1: Object.assign({}, ak.part1 || {}),
+          part2: JSON.parse(JSON.stringify(ak.part2 || {})),
+          part3: Object.assign({}, ak.part3 || {}),
+        },
+      };
+      // Ensure part2 defaults to boolean for every existing option so saving is consistent
+      akEditState.questions.filter((q) => q.part === 2).forEach((q) => {
+        if (!akEditState.answer_key.part2[q.id]) akEditState.answer_key.part2[q.id] = {};
+        ["a", "b", "c", "d"].filter((k) => q.options && q.options[k] !== undefined).forEach((k) => {
+          if (typeof akEditState.answer_key.part2[q.id][k] !== "boolean") {
+            akEditState.answer_key.part2[q.id][k] = false;
+          }
+        });
+      });
+      const titleEl = document.getElementById("akEditTitle");
+      const metaEl = document.getElementById("akEditMeta");
+      const banEl = document.getElementById("akEditBanner");
+      if (titleEl) titleEl.innerHTML = `<i class="fas fa-check-double"></i> Sửa đáp án — ${escapeHtml(akEditState.title)} (${escapeHtml(akEditState.code)})`;
+      if (metaEl) metaEl.innerHTML = `Tổng: <b>${akEditState.questions.length} câu</b> · Bài đã nộp: <b>${subsCount} bài</b> — Khi lưu, hệ thống tự động cập nhật đáp án${subsCount > 0 ? " và <b>chấm lại toàn bộ " + subsCount + " bài đã nộp</b>" : ""}.`;
+      if (banEl) { banEl.classList.add("hidden"); banEl.textContent = ""; }
+      renderAkEditGrid();
+      const modal = document.getElementById("akEditModal");
+      if (modal) modal.classList.remove("hidden");
+      syncBodyModalLock();
+      setBanner("", "info");
+    } catch (err) {
+      setBanner(err.message || "Không tải được đáp án đề thi.", "err");
+    }
+  }
+
+  async function saveAkEditModal() {
+    if (!akEditState) return;
+    const btn = document.getElementById("btnSaveAkEdit");
+    const banEl = document.getElementById("akEditBanner");
+    if (btn) btn.disabled = true;
+    try {
+      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(akEditState.code)}`, {
+        method: "PATCH",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ answer_key: akEditState.answer_key }),
+      });
+      const data = await resp.json();
+      const regraded = Number(data.regraded_count || 0);
+      const savedCode = akEditState.code;
+      closeAkEditModal();
+      setBanner(
+        regraded > 0
+          ? `Đã lưu đáp án mới cho mã đề ${savedCode} và tự động chấm lại ${regraded} bài nộp.`
+          : `Đã lưu đáp án mới cho mã đề ${savedCode}.`,
+        "ok"
+      );
+      if (activeResults && activeResults.exam && activeResults.exam.code === savedCode) {
+        openExamResults(savedCode);
+      }
+      loadExams();
+    } catch (err) {
+      if (banEl) {
+        banEl.textContent = err.message || "Không lưu được đáp án.";
+        banEl.className = "lb-banner lb-banner-err";
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  (function bindAkEditModalEvents() {
+    const btnClose = document.getElementById("btnCloseAkEdit");
+    const btnCancel = document.getElementById("btnCancelAkEdit");
+    const btnSave = document.getElementById("btnSaveAkEdit");
+    const box = document.getElementById("akEditContainer");
+    const modal = document.getElementById("akEditModal");
+    if (btnClose) btnClose.addEventListener("click", closeAkEditModal);
+    if (btnCancel) btnCancel.addEventListener("click", closeAkEditModal);
+    if (btnSave) btnSave.addEventListener("click", saveAkEditModal);
+    if (modal) {
+      modal.addEventListener("click", (e) => { if (e.target === modal) closeAkEditModal(); });
+    }
+    if (box) {
+      box.addEventListener("change", (e) => {
+        if (!akEditState) return;
+        const p1 = e.target.closest("[data-ak-p1]");
+        if (p1) {
+          const qid = p1.dataset.akP1;
+          akEditState.answer_key.part1[qid] = p1.value;
+          const cell = p1.closest("[data-ak-cell]");
+          if (cell) cell.classList.toggle("is-missing", !p1.value);
+          return;
+        }
+        const p2 = e.target.closest("[data-ak-p2]");
+        if (p2) {
+          const qid = p2.dataset.akP2;
+          const sub = p2.dataset.sub;
+          if (!akEditState.answer_key.part2[qid]) akEditState.answer_key.part2[qid] = {};
+          akEditState.answer_key.part2[qid][sub] = p2.value === "true";
+          const cell = p2.closest("[data-ak-cell]");
+          if (cell) cell.classList.remove("is-missing");
+        }
+      });
+      box.addEventListener("input", (e) => {
+        if (!akEditState) return;
+        const p3 = e.target.closest("[data-ak-p3]");
+        if (p3) {
+          const qid = p3.dataset.akP3;
+          akEditState.answer_key.part3[qid] = p3.value.trim();
+          const cell = p3.closest("[data-ak-cell]");
+          if (cell) cell.classList.toggle("is-missing", !p3.value.trim());
+        }
+      });
+    }
+  })();
+
 })();

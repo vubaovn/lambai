@@ -221,6 +221,37 @@ class Storage:
         )
         return True
 
+
+    def update_exam_answer_key(self, code: str, answer_key: Dict[str, Any]) -> bool:
+        ex = self.get_exam(code)
+        if not ex:
+            return False
+        ak_clean = {
+            "part1": answer_key.get("part1") if isinstance(answer_key.get("part1"), dict) else {},
+            "part2": answer_key.get("part2") if isinstance(answer_key.get("part2"), dict) else {},
+            "part3": answer_key.get("part3") if isinstance(answer_key.get("part3"), dict) else {},
+        }
+        self._exec(
+            "UPDATE exams SET answer_key_json = ?, updated_at = ? WHERE code = ?",
+            [json.dumps(ak_clean, ensure_ascii=False), _now_iso(), code],
+            fetch=False,
+        )
+        return True
+
+    def update_submission_grade(self, sub_id: str, grading: Dict[str, Any]) -> None:
+        self._exec(
+            "UPDATE submissions SET grading_json = ?, score_total = ?, score_p1 = ?, score_p2 = ?, score_p3 = ? WHERE id = ?",
+            [
+                json.dumps(grading, ensure_ascii=False),
+                grading["score_total"],
+                grading["score_p1"],
+                grading["score_p2"],
+                grading["score_p3"],
+                sub_id,
+            ],
+            fetch=False,
+        )
+
     def delete_exam(self, code: str) -> None:
         self._exec("DELETE FROM submissions WHERE exam_code = ?", [code], fetch=False)
         self._exec("DELETE FROM exams WHERE code = ?", [code], fetch=False)

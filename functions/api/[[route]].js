@@ -1009,13 +1009,42 @@ export async function onRequest(context) {
       if (newOpenAt && newCloseAt && Date.parse(newCloseAt) <= Date.parse(newOpenAt)) {
         return errResp("Giờ đóng đề phải sau giờ mở đề.", 400);
       }
+      const hasNewAk = body.answer_key && typeof body.answer_key === "object" && !Array.isArray(body.answer_key);
+      const newAkJson = hasNewAk ? JSON.stringify({
+        part1: (body.answer_key.part1 && typeof body.answer_key.part1 === "object") ? body.answer_key.part1 : {},
+        part2: (body.answer_key.part2 && typeof body.answer_key.part2 === "object") ? body.answer_key.part2 : {},
+        part3: (body.answer_key.part3 && typeof body.answer_key.part3 === "object") ? body.answer_key.part3 : {},
+      }) : exRow.answer_key_json;
       await env.DB.prepare(
         `UPDATE exams
          SET title = ?, result_mode = ?, is_active = ?, duration_min = ?, subject = ?,
-             grade = ?, max_attempts = ?, shuffle_questions = ?, open_at = ?, close_at = ?, updated_at = ?
+             grade = ?, max_attempts = ?, shuffle_questions = ?, open_at = ?, close_at = ?, answer_key_json = ?, updated_at = ?
          WHERE code = ?`
-      ).bind(newTitle, newMode, newActive, newDur, newSubj, newGrade, newMaxAtt, newShuf, newOpenAt, newCloseAt, nowIso(), code).run();
-      return jsonResp({ status: "updated", code });
+      ).bind(newTitle, newMode, newActive, newDur, newSubj, newGrade, newMaxAtt, newShuf, newOpenAt, newCloseAt, newAkJson, nowIso(), code).run();
+      let regradedCount = 0;
+      if (hasNewAk) {
+        const updatedEx = hydrateExam({ ...exRow, answer_key_json: newAkJson });
+        const { results: subs } = await env.DB.prepare(
+          "SELECT id, answers_json FROM submissions WHERE exam_code = ?"
+        ).bind(code).all();
+        const stmts = [];
+        for (const s of (subs || [])) {
+          let ans = {};
+          try { ans = JSON.parse(s.answers_json || "{}"); } catch {}
+          const g = gradeSubmission(updatedEx, ans);
+          stmts.push(
+            env.DB.prepare("UPDATE submissions SET grading_json = ?, score_total = ?, score_p1 = ?, score_p2 = ?, score_p3 = ? WHERE id = ?")
+              .bind(JSON.stringify(g), g.score_total, g.score_p1, g.score_p2, g.score_p3, s.id)
+          );
+          regradedCount++;
+        }
+        if (stmts.length) {
+          for (let i = 0; i < stmts.length; i += 50) {
+            await env.DB.batch(stmts.slice(i, i + 50));
+          }
+        }
+      }
+      return jsonResp({ status: "updated", code, regraded_count: regradedCount });
     }
 
     if (method === "DELETE" && segments.length === 3 && segments[1] === "exams") {
