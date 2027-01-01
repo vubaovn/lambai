@@ -126,6 +126,7 @@
   }
 
   global.LambaiAPI = {
+    edgeUrl: (p) => `${EDGE_BASE}${p}`,
     EDGE_BASE,
     PARSER_BASE,
     apiRequest,

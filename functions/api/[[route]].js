@@ -186,6 +186,24 @@ async function ensureSchema(db) {
       v TEXT NOT NULL
     )`
   ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS exam_attachments (
+      exam_code TEXT PRIMARY KEY,
+      filename TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      chunk_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS exam_attachment_chunks (
+      exam_code TEXT NOT NULL,
+      chunk_index INTEGER NOT NULL,
+      data_b64 TEXT NOT NULL,
+      PRIMARY KEY (exam_code, chunk_index)
+    )`
+  ).run();
 
   const alters = [
     "ALTER TABLE subjects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 999",
@@ -363,7 +381,61 @@ function hydrateSub(row) {
   };
 }
 
-function formatStudentResult(ex, sub) {
+const ESSAY_MAX_BYTES = 10 * 1024 * 1024;
+const ESSAY_CHUNK_B64 = 400000;
+const ESSAY_EXT_MIME = {
+  ".pdf": "application/pdf",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".doc": "application/msword",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function resolveEssayMime(filename, fallbackMime) {
+  const low = String(filename || "").trim().toLowerCase();
+  const dot = low.lastIndexOf(".");
+  const ext = dot >= 0 ? low.slice(dot) : "";
+  if (!ESSAY_EXT_MIME[ext]) return null;
+  return ESSAY_EXT_MIME[ext] || fallbackMime || "application/octet-stream";
+}
+
+async function getExamAttachmentMeta(db, code) {
+  const row = await db.prepare(
+    "SELECT exam_code, filename, mime_type, size_bytes, chunk_count, updated_at FROM exam_attachments WHERE exam_code = ?"
+  ).bind(code).first();
+  if (!row) return null;
+  return {
+    filename: row.filename,
+    mime_type: row.mime_type,
+    size_bytes: Number(row.size_bytes || 0),
+    updated_at: row.updated_at || "",
+  };
+}
+
+async function deleteExamAttachment(db, code) {
+  await db.prepare("DELETE FROM exam_attachment_chunks WHERE exam_code = ?").bind(code).run();
+  await db.prepare("DELETE FROM exam_attachments WHERE exam_code = ?").bind(code).run();
+}
+
+function formatStudentResult(ex, sub, essayAtt = null) {
   const mode = ex.result_mode;
   const base = {
     submission_id: sub.id,
@@ -389,6 +461,14 @@ function formatStudentResult(ex, sub) {
   base.details = (sub.grading && sub.grading.details) || {};
   base.questions = (ex.exam_data && ex.exam_data.questions) || [];
   base.solutions = ex.solutions || {};
+  if (essayAtt && essayAtt.filename) {
+    base.essay_key = {
+      filename: essayAtt.filename,
+      mime_type: essayAtt.mime_type,
+      size_bytes: essayAtt.size_bytes,
+      url: `/api/exams/${encodeURIComponent(ex.code)}/essay-key?sub=${encodeURIComponent(sub.id)}`,
+    };
+  }
   return base;
 }
 
@@ -563,7 +643,8 @@ export async function onRequest(context) {
       subRecord.duration_sec, subRecord.submitted_at
     ).run();
 
-    return jsonResp(formatStudentResult(ex, subRecord));
+    const essayAtt = await getExamAttachmentMeta(env.DB, code);
+    return jsonResp(formatStudentResult(ex, subRecord, essayAtt));
   }
 
   if (method === "GET" && segments.length === 4 && segments[0] === "exams" && segments[2] === "submissions") {
@@ -572,7 +653,47 @@ export async function onRequest(context) {
     const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
     const sub = hydrateSub(await env.DB.prepare("SELECT * FROM submissions WHERE id = ?").bind(subId).first());
     if (!ex || !sub || sub.exam_code !== ex.code) return errResp("Không tìm thấy phiếu kết quả.", 404);
-    return jsonResp(formatStudentResult(ex, sub));
+    const essayAtt = await getExamAttachmentMeta(env.DB, code);
+    return jsonResp(formatStudentResult(ex, sub, essayAtt));
+  }
+
+  // GET /api/exams/:code/essay-key — download/open essay answer file
+  if (method === "GET" && segments.length === 3 && segments[0] === "exams" && segments[2] === "essay-key") {
+    const code = decodeURIComponent(segments[1]).trim().toLowerCase();
+    const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
+    if (!ex) return errResp("Không tìm thấy mã đề.", 404);
+    const urlObj = new URL(request.url);
+    const qTok = (urlObj.searchParams.get("token") || "").trim();
+    const authReq = qTok
+      ? new Request(request.url, { headers: { Authorization: `Bearer ${qTok}` } })
+      : request;
+    const staffUser = await verifyAuth(authReq, env);
+    let allowed = Boolean(staffUser && canViewExam(staffUser, ex));
+    if (!allowed) {
+      const subId = (urlObj.searchParams.get("sub") || "").trim().toLowerCase();
+      if (!subId) return errResp("Cần nộp bài trước khi xem Đáp án Tự luận.", 403);
+      if (ex.result_mode !== "immediate") return errResp("Giáo viên hiện đang ẩn đáp án chi tiết của đề này.", 403);
+      const subRow = await env.DB.prepare("SELECT id, exam_code FROM submissions WHERE id = ?").bind(subId).first();
+      if (!subRow || subRow.exam_code !== ex.code) return errResp("Không tìm thấy bài nộp hợp lệ.", 403);
+      allowed = true;
+    }
+    const meta = await getExamAttachmentMeta(env.DB, code);
+    if (!meta) return errResp("Đề này chưa đính kèm file Đáp án Tự luận.", 404);
+    const { results: chunks } = await env.DB.prepare(
+      "SELECT data_b64 FROM exam_attachment_chunks WHERE exam_code = ? ORDER BY chunk_index ASC"
+    ).bind(code).all();
+    const fullB64 = (chunks || []).map((c) => c.data_b64 || "").join("");
+    const rawBytes = base64ToBytes(fullB64);
+    const safeName = encodeURIComponent(meta.filename).replace(/['()]/g, escape);
+    return new Response(rawBytes, {
+      status: 200,
+      headers: {
+        ...CORS_HEADERS,
+        "Content-Type": meta.mime_type || "application/octet-stream",
+        "Content-Disposition": `inline; filename*=UTF-8''${safeName}`,
+        "Cache-Control": "private, no-store",
+      },
+    });
   }
 
   // --- Authenticated Teacher & Super Admin Routes ---
@@ -837,6 +958,8 @@ export async function onRequest(context) {
           const res = await env.DB.prepare(
             "DELETE FROM exams WHERE created_at < ? AND code NOT IN (SELECT DISTINCT exam_code FROM submissions)"
           ).bind(cutoff).run();
+          await env.DB.prepare("DELETE FROM exam_attachment_chunks WHERE exam_code NOT IN (SELECT code FROM exams)").run();
+          await env.DB.prepare("DELETE FROM exam_attachments WHERE exam_code NOT IN (SELECT code FROM exams)").run();
           return jsonResp({ status: "ok", deleted: res.meta?.changes || 0, message: `Đã dọn ${res.meta?.changes || 0} đề nháp (0 bài nộp) cũ hơn ${days} ngày.` });
         }
         if (action === "old_exams_and_subs") {
@@ -844,6 +967,8 @@ export async function onRequest(context) {
             "DELETE FROM submissions WHERE exam_code IN (SELECT code FROM exams WHERE created_at < ?)"
           ).bind(cutoff).run();
           const r2 = await env.DB.prepare("DELETE FROM exams WHERE created_at < ?").bind(cutoff).run();
+          await env.DB.prepare("DELETE FROM exam_attachment_chunks WHERE exam_code NOT IN (SELECT code FROM exams)").run();
+          await env.DB.prepare("DELETE FROM exam_attachments WHERE exam_code NOT IN (SELECT code FROM exams)").run();
           return jsonResp({
             status: "ok",
             deleted: (r1.meta?.changes || 0) + (r2.meta?.changes || 0),
@@ -931,13 +1056,15 @@ export async function onRequest(context) {
         ? `SELECT e.code, e.title, e.subject, e.grade, e.max_attempts, e.shuffle_questions, e.open_at, e.close_at,
                   e.owner_id, e.shared_with_json, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
-                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
-           FROM exams e ORDER BY e.created_at DESC`
+                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count,
+                  a.filename AS essay_filename, a.mime_type AS essay_mime, a.size_bytes AS essay_size
+           FROM exams e LEFT JOIN exam_attachments a ON a.exam_code = e.code ORDER BY e.created_at DESC`
         : `SELECT e.code, e.title, e.subject, e.grade, e.max_attempts, e.shuffle_questions, e.open_at, e.close_at,
                   e.owner_id, e.shared_with_json, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
-                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
-           FROM exams e
+                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count,
+                  a.filename AS essay_filename, a.mime_type AS essay_mime, a.size_bytes AS essay_size
+           FROM exams e LEFT JOIN exam_attachments a ON a.exam_code = e.code
            WHERE LOWER(TRIM(e.owner_id)) = ? OR LOWER(COALESCE(e.shared_with_json, '[]')) LIKE ?
            ORDER BY e.created_at DESC`;
       const stmt = env.DB.prepare(sql);
@@ -962,6 +1089,7 @@ export async function onRequest(context) {
             duration_min: r.duration_min, result_mode: r.result_mode,
             is_active: Boolean(r.is_active), scoring: JSON.parse(r.scoring_json),
             submission_count: r.submission_count || 0,
+            essay_key: r.essay_filename ? { filename: r.essay_filename, mime_type: r.essay_mime || "", size_bytes: Number(r.essay_size || 0) } : null,
             created_at: r.created_at, updated_at: r.updated_at,
           };
         });
@@ -1126,9 +1254,67 @@ export async function onRequest(context) {
           return errResp("Đề đã có bài làm của học sinh, chỉ Quản trị mới được phép xóa. Giáo viên chỉ có thể bấm Khóa đề.", 403);
         }
       }
+      await deleteExamAttachment(env.DB, code);
       await env.DB.prepare("DELETE FROM submissions WHERE exam_code = ?").bind(code).run();
       await env.DB.prepare("DELETE FROM exams WHERE code = ?").bind(code).run();
       return jsonResp({ status: "deleted", code });
+    }
+
+    // POST /api/admin/exams/:code/essay-key — upload or replace essay answer file (.pdf, .docx, .doc, image <= 10 MB)
+    if (method === "POST" && segments.length === 4 && segments[1] === "exams" && segments[3] === "essay-key") {
+      const code = decodeURIComponent(segments[2]).trim().toLowerCase();
+      const exRow = await env.DB.prepare("SELECT owner_id, shared_with_json FROM exams WHERE code = ?").bind(code).first();
+      if (!exRow) return errResp("Không tìm thấy mã đề.", 404);
+      if (!canViewExam(user, exRow)) return errResp("Bạn không có quyền tải đáp án cho đề này.", 403);
+      let filename = "";
+      let mimeType = "";
+      let rawBytes = null;
+      const ctype = (request.headers.get("Content-Type") || "").toLowerCase();
+      if (ctype.includes("multipart/form-data")) {
+        const fd = await request.formData();
+        const f = fd.get("file");
+        if (!f || typeof f === "string") return errResp("Vui lòng chọn file Đáp án Tự luận.", 400);
+        filename = String(f.name || "dap-an-tu-luan.pdf").trim().slice(0, 180);
+        rawBytes = new Uint8Array(await f.arrayBuffer());
+        mimeType = resolveEssayMime(filename, f.type);
+      } else {
+        const body = await request.json().catch(() => ({}));
+        filename = String(body.filename || "").trim().slice(0, 180);
+        mimeType = resolveEssayMime(filename, body.mime_type);
+        if (body.data_b64) rawBytes = base64ToBytes(String(body.data_b64));
+      }
+      if (!mimeType) return errResp("Định dạng file không hỗ trợ. Chỉ nhận .PDF, .DOCX, .DOC hoặc ảnh (.PNG, .JPG, .WEBP).", 400);
+      if (!rawBytes || !rawBytes.length) return errResp("File Đáp án Tự luận rỗng.", 400);
+      if (rawBytes.length > ESSAY_MAX_BYTES) return errResp("File Đáp án Tự luận vượt quá giới hạn 10 MB.", 400);
+
+      const fullB64 = bytesToBase64(rawBytes);
+      const chunks = [];
+      for (let i = 0; i < fullB64.length; i += ESSAY_CHUNK_B64) {
+        chunks.push(fullB64.slice(i, i + ESSAY_CHUNK_B64));
+      }
+      await deleteExamAttachment(env.DB, code);
+      const now = nowIso();
+      await env.DB.prepare(
+        "INSERT INTO exam_attachments (exam_code, filename, mime_type, size_bytes, chunk_count, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(code, filename, mimeType, rawBytes.length, chunks.length, now).run();
+      for (let i = 0; i < chunks.length; i += 20) {
+        const batch = chunks.slice(i, i + 20).map((c, j) =>
+          env.DB.prepare("INSERT INTO exam_attachment_chunks (exam_code, chunk_index, data_b64) VALUES (?, ?, ?)")
+            .bind(code, i + j, c)
+        );
+        await env.DB.batch(batch);
+      }
+      return jsonResp({ status: "uploaded", exam_code: code, filename, mime_type: mimeType, size_bytes: rawBytes.length });
+    }
+
+    // DELETE /api/admin/exams/:code/essay-key — remove essay answer file
+    if (method === "DELETE" && segments.length === 4 && segments[1] === "exams" && segments[3] === "essay-key") {
+      const code = decodeURIComponent(segments[2]).trim().toLowerCase();
+      const exRow = await env.DB.prepare("SELECT owner_id, shared_with_json FROM exams WHERE code = ?").bind(code).first();
+      if (!exRow) return errResp("Không tìm thấy mã đề.", 404);
+      if (!canViewExam(user, exRow)) return errResp("Bạn không có quyền xóa đáp án của đề này.", 403);
+      await deleteExamAttachment(env.DB, code);
+      return jsonResp({ status: "deleted", exam_code: code });
     }
 
     if (method === "GET" && segments.length === 4 && segments[1] === "exams" && segments[3] === "results") {

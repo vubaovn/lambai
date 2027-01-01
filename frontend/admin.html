@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d53" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d54" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
@@ -335,6 +335,15 @@
               </div>
             </div>
             <div id="keyPreviewBox" class="lb-key-box-scroll"></div>
+          </div>
+
+          <div class="lb-essay-upload-box">
+            <div class="lb-between">
+              <label class="lb-label" for="essayKeyFileInput" style="margin:0;"><i class="fas fa-file-signature"></i> File Đáp án Tự luận (tùy chọn — .PDF, .DOCX, .DOC, ảnh, tối đa 10 MB)</label>
+              <button id="btnClearEssayKey" class="lb-btn lb-btn-sm hidden" type="button">Bỏ chọn</button>
+            </div>
+            <input id="essayKeyFileInput" class="lb-input" type="file" accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp">
+            <div class="lb-help">Học sinh sẽ thấy nút <strong>Xem Đáp án Tự luận</strong> ngay sau khi nộp bài (khi chế độ xem là <em>Xem ngay + Đáp án</em>). Khi xóa đề, file này cũng tự động xóa theo.</div>
           </div>
 
           <div class="lb-publish-bar">
@@ -680,6 +689,11 @@
                 <input id="editExamCloseAt" class="lb-input" type="datetime-local">
               </div>
             </div>
+            <div class="lb-essay-upload-box">
+              <label class="lb-label" for="editExamEssayKeyFile" style="margin:0;"><i class="fas fa-file-signature"></i> File Đáp án Tự luận (.PDF, .DOCX, ảnh ≤ 10 MB)</label>
+              <div id="editExamEssayKeyCurrent" class="lb-help">Chưa đính kèm file Đáp án Tự luận.</div>
+              <input id="editExamEssayKeyFile" class="lb-input" type="file" accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp">
+            </div>
             <div id="editExamMsg" class="lb-banner hidden"></div>
           </div>
         </div>
@@ -771,14 +785,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d53"></script>
-  <script src="admin.js?v=v10b1d53"></script>
+  <script src="api.js?v=v10b1d54"></script>
+  <script src="admin.js?v=v10b1d54"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d53",
+      ADMIN_VBD: "v1.0-b1-d54",
       HOLD_MS: 5000
     };
   </script>

@@ -53,6 +53,24 @@ SCHEMA_STATEMENTS = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_sub_exam ON submissions(exam_code, submitted_at DESC)",
+    """
+    CREATE TABLE IF NOT EXISTS exam_attachments (
+        exam_code TEXT PRIMARY KEY,
+        filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        chunk_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS exam_attachment_chunks (
+        exam_code TEXT NOT NULL,
+        chunk_index INTEGER NOT NULL,
+        data_b64 TEXT NOT NULL,
+        PRIMARY KEY (exam_code, chunk_index)
+    )
+    """,
 ]
 
 
@@ -165,8 +183,10 @@ class Storage:
             SELECT e.code, e.title, e.duration_min, e.result_mode, e.is_active,
                    e.owner_id, e.shared_with_json,
                    e.scoring_json, e.created_at, e.updated_at,
-                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
+                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count,
+                   a.filename AS essay_filename, a.mime_type AS essay_mime, a.size_bytes AS essay_size
             FROM exams e
+            LEFT JOIN exam_attachments a ON a.exam_code = e.code
             ORDER BY e.created_at DESC
             """
         )
@@ -182,6 +202,7 @@ class Storage:
                 "shared_with": json.loads(r.get("shared_with_json") or "[]"),
                 "scoring": json.loads(r["scoring_json"]),
                 "submission_count": r.get("submission_count", 0),
+                "essay_key": ({"filename": r["essay_filename"], "mime_type": r.get("essay_mime") or "", "size_bytes": int(r.get("essay_size") or 0)} if r.get("essay_filename") else None),
                 "created_at": r["created_at"],
                 "updated_at": r["updated_at"],
             })
@@ -281,7 +302,59 @@ class Storage:
             fetch=False,
         )
 
+    def save_exam_attachment(self, code: str, filename: str, mime_type: str, raw_bytes: bytes) -> Dict[str, Any]:
+        import base64
+        b64 = base64.b64encode(raw_bytes).decode("ascii")
+        chunk_size = 400000
+        chunks = [b64[i:i + chunk_size] for i in range(0, len(b64), chunk_size)] or [""]
+        self.delete_exam_attachment(code)
+        now = _now_iso()
+        self._exec(
+            "INSERT INTO exam_attachments (exam_code, filename, mime_type, size_bytes, chunk_count, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [code, filename, mime_type, len(raw_bytes), len(chunks), now],
+            fetch=False,
+        )
+        for idx, ch in enumerate(chunks):
+            self._exec(
+                "INSERT INTO exam_attachment_chunks (exam_code, chunk_index, data_b64) VALUES (?, ?, ?)",
+                [code, idx, ch],
+                fetch=False,
+            )
+        return {"filename": filename, "mime_type": mime_type, "size_bytes": len(raw_bytes)}
+
+    def get_exam_attachment_meta(self, code: str) -> Optional[Dict[str, Any]]:
+        rows = self._exec(
+            "SELECT exam_code, filename, mime_type, size_bytes, updated_at FROM exam_attachments WHERE exam_code = ?",
+            [code],
+        )
+        if not rows:
+            return None
+        r = rows[0]
+        return {
+            "filename": r["filename"],
+            "mime_type": r["mime_type"],
+            "size_bytes": int(r.get("size_bytes") or 0),
+            "updated_at": r.get("updated_at") or "",
+        }
+
+    def get_exam_attachment_bytes(self, code: str) -> Optional[tuple]:
+        import base64
+        meta = self.get_exam_attachment_meta(code)
+        if not meta:
+            return None
+        rows = self._exec(
+            "SELECT data_b64 FROM exam_attachment_chunks WHERE exam_code = ? ORDER BY chunk_index ASC",
+            [code],
+        )
+        b64 = "".join(r.get("data_b64") or "" for r in rows)
+        return meta, base64.b64decode(b64)
+
+    def delete_exam_attachment(self, code: str) -> None:
+        self._exec("DELETE FROM exam_attachment_chunks WHERE exam_code = ?", [code], fetch=False)
+        self._exec("DELETE FROM exam_attachments WHERE exam_code = ?", [code], fetch=False)
+
     def delete_exam(self, code: str) -> None:
+        self.delete_exam_attachment(code)
         self._exec("DELETE FROM submissions WHERE exam_code = ?", [code], fetch=False)
         self._exec("DELETE FROM exams WHERE code = ?", [code], fetch=False)
 

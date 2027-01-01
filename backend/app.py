@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from pydantic import BaseModel, Field
@@ -328,6 +328,79 @@ def delete_exam(code: str, _: bool = Depends(_verify_token)):
     return {"status": "deleted", "code": code}
 
 
+_ESSAY_EXT_MIME = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".doc": "application/msword",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+
+@app.post("/api/admin/exams/{code}/essay-key")
+async def upload_essay_key(code: str, file: UploadFile = File(...), _: bool = Depends(_verify_token)):
+    ex = store.get_exam(code)
+    if not ex:
+        raise HTTPException(status_code=404, detail="Không tìm thấy mã đề.")
+    fname = (file.filename or "dap-an-tu-luan.pdf").strip()[:180]
+    ext = os.path.splitext(fname.lower())[1]
+    mime = _ESSAY_EXT_MIME.get(ext)
+    if not mime:
+        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ file .PDF, .DOCX, .DOC hoặc ảnh (.PNG, .JPG, .WEBP).")
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="File Đáp án Tự luận rỗng.")
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File Đáp án Tự luận vượt quá 10 MB.")
+    meta = store.save_exam_attachment(code, fname, mime, raw)
+    return {"status": "uploaded", "exam_code": code, **meta}
+
+
+@app.delete("/api/admin/exams/{code}/essay-key")
+def remove_essay_key(code: str, _: bool = Depends(_verify_token)):
+    store.delete_exam_attachment(code)
+    return {"status": "deleted", "exam_code": code}
+
+
+@app.get("/api/exams/{code}/essay-key")
+def download_essay_key(code: str, sub: str = "", token: str = "", authorization: Optional[str] = Header(default=None)):
+    from urllib.parse import quote
+    ex = store.get_exam(code)
+    if not ex:
+        raise HTTPException(status_code=404, detail="Không tìm thấy mã đề.")
+    staff_ok = False
+    auth_hdr = f"Bearer {token}" if token else (authorization or "")
+    if auth_hdr.startswith("Bearer "):
+        try:
+            _verify_token(auth_hdr)
+            staff_ok = True
+        except Exception:
+            staff_ok = False
+    if not staff_ok:
+        if not sub:
+            raise HTTPException(status_code=403, detail="Cần nộp bài trước khi xem Đáp án Tự luận.")
+        if ex.get("result_mode") != "immediate":
+            raise HTTPException(status_code=403, detail="Giáo viên hiện đang ẩn đáp án chi tiết của đề này.")
+        sub_obj = store.get_submission(sub)
+        if not sub_obj or sub_obj.get("exam_code") != code:
+            raise HTTPException(status_code=403, detail="Không tìm thấy bài nộp hợp lệ.")
+    got = store.get_exam_attachment_bytes(code)
+    if not got:
+        raise HTTPException(status_code=404, detail="Đề này chưa đính kèm file Đáp án Tự luận.")
+    meta, raw = got
+    safe_name = quote(meta["filename"])
+    return Response(
+        content=raw,
+        media_type=meta["mime_type"],
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{safe_name}",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @app.get("/api/exams/{code}")
 def get_exam_for_student(code: str):
     ex = store.get_exam(code.strip().lower())
@@ -403,6 +476,14 @@ def _format_student_result(ex: Dict[str, Any], sub: Dict[str, Any]) -> Dict[str,
     base["details"] = sub["grading"]["details"]
     base["questions"] = ex["exam_data"].get("questions", [])
     base["solutions"] = ex.get("solutions", {})
+    att = store.get_exam_attachment_meta(ex["code"])
+    if att:
+        base["essay_key"] = {
+            "filename": att["filename"],
+            "mime_type": att["mime_type"],
+            "size_bytes": att["size_bytes"],
+            "url": f"/api/exams/{ex['code']}/essay-key?sub={sub['id']}",
+        }
     return base
 
 

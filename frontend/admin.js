@@ -652,9 +652,26 @@
         }),
       }, (s) => setBanner(s, "info"));
       const saved = await resp.json();
+      const essayInput = document.getElementById("essayKeyFileInput");
+      let essayNote = "";
+      if (essayInput && essayInput.files && essayInput.files[0]) {
+        setBanner("Đang tải file Đáp án Tự luận lên hệ thống...", "info");
+        const fd = new FormData();
+        fd.append("file", essayInput.files[0]);
+        const upResp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(saved.code)}/essay-key`, {
+          method: "POST",
+          headers: authHeaders(),
+          body: fd,
+        });
+        const upData = await upResp.json();
+        essayNote = ` · Đã đính kèm ĐA Tự luận: <strong>${escapeHtml(upData.filename || essayInput.files[0].name)}</strong>`;
+        essayInput.value = "";
+        const clrBtn = document.getElementById("btnClearEssayKey");
+        if (clrBtn) clrBtn.classList.add("hidden");
+      }
       setBanner("", "info");
       els.publishedLinkBox.classList.remove("hidden");
-      const subjTxt = saved.subject ? ` (Môn: <strong>${escapeHtml(saved.subject)}</strong>)` : "";
+      const subjTxt = (saved.subject ? ` (Môn: <strong>${escapeHtml(saved.subject)}</strong>)` : "") + essayNote;
       els.publishedLinkBox.innerHTML = `<div class="lb-between"><span>Đã tạo đề thành công${subjTxt}! Link gửi học sinh: <a href="${escapeHtml(saved.student_url)}" target="_blank" rel="noopener"><strong>${escapeHtml(saved.student_url)}</strong></a></span>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(saved.student_url)}">Sao chép link</button></div>`;
     } catch (err) {
@@ -741,6 +758,7 @@
       const canDelete = isSuper || (!ex.is_shared && (ex.submission_count || 0) === 0);
       const sharedList = Array.isArray(ex.shared_with) ? ex.shared_with : [];
       if (ex.is_shared) flags.push(`<span class="lb-shared-pill" title="Đề được chia sẻ từ ${escapeHtml(ex.owner_id || "admin")}">Chia sẻ</span>`);
+      if (ex.essay_key && ex.essay_key.filename) flags.push(`<span class="lb-mini-tag lb-mini-teal" title="Có file Đáp án Tự luận: ${escapeHtml(ex.essay_key.filename)}"><i class="fas fa-file-signature"></i> ĐA Tự luận</span>`);
       if (ex.open_at || ex.close_at) {
         const scTxt = `${ex.open_at ? fmtShortSched(ex.open_at) : "..."} → ${ex.close_at ? fmtShortSched(ex.close_at) : "..."}`;
         flags.push(`<span class="lb-mini-tag" title="Lịch mở/đóng đề"><i class="fas fa-clock"></i> ${escapeHtml(scTxt)}</span>`);
@@ -1864,6 +1882,39 @@
       els.editExamOpenAt.value = isoToLocalInput(ex.open_at);
       els.editExamCloseAt.value = isoToLocalInput(ex.close_at);
       if (els.editExamMsg) els.editExamMsg.classList.add("hidden");
+      const curEssayEl = document.getElementById("editExamEssayKeyCurrent");
+      const editEssayInp = document.getElementById("editExamEssayKeyFile");
+      if (editEssayInp) editEssayInp.value = "";
+      if (curEssayEl) {
+        if (ex.essay_key && ex.essay_key.filename) {
+          const previewHref = API.edgeUrl(`/api/exams/${encodeURIComponent(ex.code)}/essay-key?token=${encodeURIComponent(authToken)}`);
+          const kb = Math.max(1, Math.round((ex.essay_key.size_bytes || 0) / 1024));
+          curEssayEl.innerHTML = `<div class="lb-row"><span>Hiện có: <strong>${escapeHtml(ex.essay_key.filename)}</strong> (${kb} KB)</span>` +
+            `<a class="lb-btn lb-btn-sm" href="${escapeHtml(previewHref)}" target="_blank" rel="noopener">Mở xem</a>` +
+            `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" id="btnDelEditEssayKey">Xóa file</button></div>`;
+          const delBtn = document.getElementById("btnDelEditEssayKey");
+          if (delBtn) {
+            delBtn.addEventListener("click", async () => {
+              if (!confirm("Xóa file Đáp án Tự luận của đề này?")) return;
+              delBtn.disabled = true;
+              try {
+                await API.apiRequest(`/api/admin/exams/${encodeURIComponent(ex.code)}/essay-key`, {
+                  method: "DELETE",
+                  headers: authHeaders(),
+                });
+                ex.essay_key = null;
+                curEssayEl.textContent = "Đã xóa file Đáp án Tự luận.";
+                await loadExams();
+              } catch (e) {
+                alert(e.message || "Không xóa được file.");
+                delBtn.disabled = false;
+              }
+            });
+          }
+        } else {
+          curEssayEl.textContent = "Chưa đính kèm file Đáp án Tự luận (chọn file bên dưới rồi bấm Lưu thay đổi).";
+        }
+      }
       els.examEditModal.classList.remove("hidden");
       syncBodyModalLock();
       els.editExamTitle.focus();
@@ -2048,6 +2099,17 @@
           }),
         });
         const savedCode = editingExamCode;
+        const editEssayInp = document.getElementById("editExamEssayKeyFile");
+        if (editEssayInp && editEssayInp.files && editEssayInp.files[0]) {
+          const fd = new FormData();
+          fd.append("file", editEssayInp.files[0]);
+          await API.apiRequest(`/api/admin/exams/${encodeURIComponent(savedCode)}/essay-key`, {
+            method: "POST",
+            headers: authHeaders(),
+            body: fd,
+          });
+          editEssayInp.value = "";
+        }
         closeExamEditModal();
         setBanner(`Đã lưu cập nhật cho đề ${savedCode}.`, "ok");
         await loadExams();
@@ -2428,6 +2490,20 @@
         renderAssignTeacherList();
       });
     }
+  })();
+
+
+  (function bindEssayKeyInput() {
+    const inp = document.getElementById("essayKeyFileInput");
+    const clr = document.getElementById("btnClearEssayKey");
+    if (!inp || !clr) return;
+    inp.addEventListener("change", () => {
+      clr.classList.toggle("hidden", !(inp.files && inp.files[0]));
+    });
+    clr.addEventListener("click", () => {
+      inp.value = "";
+      clr.classList.add("hidden");
+    });
   })();
 
 })();

@@ -367,6 +367,13 @@
       return;
     }
 
+    if (res.essay_key && res.essay_key.url) {
+      const essayHref = (API && typeof API.edgeUrl === "function") ? API.edgeUrl(res.essay_key.url) : res.essay_key.url;
+      sumHtml += `<div class="lb-essay-key-bar no-print">` +
+        `<div class="lb-essay-key-info"><i class="fas fa-file-signature"></i> <strong>Đáp án Tự luận:</strong> ${escapeHtml(res.essay_key.filename || "Tải file đáp án")}</div>` +
+        `<a class="lb-btn lb-btn-primary lb-btn-sm" href="${escapeHtml(essayHref)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-external-link-alt"></i> Xem Đáp án Tự luận</a>` +
+        `</div>`;
+    }
     sumHtml += `</div>`;
     els.resultSummary.innerHTML = sumHtml;
 
