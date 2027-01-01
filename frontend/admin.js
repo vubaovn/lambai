@@ -1137,6 +1137,10 @@
       if (els.subModal && !els.subModal.classList.contains("hidden")) closeSubModal();
       if (els.passModal && !els.passModal.classList.contains("hidden")) closePassModal();
       if (els.examEditModal && !els.examEditModal.classList.contains("hidden")) closeExamEditModal();
+      const akM = document.getElementById("akEditModal");
+      if (akM && !akM.classList.contains("hidden")) closeAkEditModal();
+      const asM = document.getElementById("assignExamModal");
+      if (asM && !asM.classList.contains("hidden")) closeAssignExamModal();
     }
   });
 
@@ -2231,6 +2235,7 @@
     const nameEl = document.getElementById("assignExamName");
     const ownerSel = document.getElementById("assignOwnerSelect");
     const searchEl = document.getElementById("assignTeacherSearch");
+    const listEl = document.getElementById("assignTeacherList");
     const msgEl = document.getElementById("assignExamMsg");
     if (!modal || !ownerSel) return;
 
@@ -2241,6 +2246,14 @@
     if (codeEl) codeEl.textContent = ex.code;
     if (nameEl) nameEl.textContent = ex.title || "";
     if (searchEl) searchEl.value = "";
+    ownerSel.innerHTML = `<option value="admin">Đang tải danh sách giáo viên...</option>`;
+    if (listEl) listEl.innerHTML = `<div class="lb-help">Đang tải danh sách giáo viên...</div>`;
+
+    // Show modal immediately so click always responds instantly
+    modal.classList.remove("hidden");
+    const mBody = modal.querySelector(".lb-modal-body");
+    if (mBody) mBody.scrollTop = 0;
+    document.body.classList.add("lb-modal-open");
 
     let teachers = [];
     try {
@@ -2248,7 +2261,11 @@
       const data = await resp.json();
       teachers = data.teachers || [];
     } catch (err) {
-      setBanner("Không tải được danh sách giáo viên: " + err.message, "err");
+      if (msgEl) {
+        msgEl.className = "lb-banner lb-banner-err";
+        msgEl.textContent = "Không tải được danh sách giáo viên: " + (err.message || err);
+      }
+      if (listEl) listEl.innerHTML = `<div class="lb-help">Không thể tải danh sách giáo viên.</div>`;
       return;
     }
 
@@ -2265,16 +2282,12 @@
       }).join("");
 
     renderAssignTeacherList();
-    modal.classList.remove("hidden");
-    const mBody = modal.querySelector(".lb-modal-body");
-    if (mBody) mBody.scrollTop = 0;
-    document.body.style.overflow = "hidden";
   }
 
   function closeAssignExamModal() {
     const modal = document.getElementById("assignExamModal");
     if (modal) modal.classList.add("hidden");
-    document.body.style.overflow = "";
+    document.body.classList.remove("lb-modal-open");
     assignExamState = null;
   }
 
