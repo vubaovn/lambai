@@ -737,7 +737,8 @@
       if (ex.grade) flags.push(`<span class="lb-mini-tag">Khối ${escapeHtml(ex.grade)}</span>`);
       if (Number(ex.max_attempts) === 1) flags.push(`<span class="lb-mini-tag lb-mini-warn">1 lần</span>`);
       if (ex.shuffle_questions) flags.push(`<span class="lb-mini-tag lb-mini-teal">Đảo câu</span>`);
-      const canManage = isSuper || ex.can_manage !== false;
+      const canManage = true;
+      const canDelete = isSuper || (!ex.is_shared && (ex.submission_count || 0) === 0);
       const sharedList = Array.isArray(ex.shared_with) ? ex.shared_with : [];
       if (ex.is_shared) flags.push(`<span class="lb-shared-pill" title="Đề được chia sẻ từ ${escapeHtml(ex.owner_id || "admin")}">Chia sẻ</span>`);
       if (ex.open_at || ex.close_at) {
@@ -793,7 +794,7 @@
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-edit-ak-code="${escapeHtml(ex.code)}" title="Sửa đáp án và tự động chấm lại bài đã nộp">Sửa ĐA</button>` : "") +
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` : "") +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
-        ((isSuper || (canManage && (ex.submission_count || 0) === 0)) ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
+        (canDelete ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
         `</div></td></tr>`;
     }).join("");
   }

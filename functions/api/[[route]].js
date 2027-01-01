@@ -949,15 +949,16 @@ export async function onRequest(context) {
         .map((r) => {
           const own = r.owner_id || "admin";
           const shared = parseSharedWith(r.shared_with_json);
-          const canMgr = user.role === "super" || normOwner(own) === uname;
+          const isOwner = user.role === "super" || normOwner(own) === uname;
           return {
             code: r.code, title: r.title, subject: r.subject || "", grade: r.grade || "",
             max_attempts: Number(r.max_attempts || 0), shuffle_questions: Boolean(r.shuffle_questions),
             open_at: r.open_at || "", close_at: r.close_at || "",
             owner_id: own,
             shared_with: shared,
-            is_shared: user.role !== "super" && !canMgr,
-            can_manage: canMgr,
+            is_shared: user.role !== "super" && !isOwner,
+            can_manage: true,
+            can_delete: isOwner,
             duration_min: r.duration_min, result_mode: r.result_mode,
             is_active: Boolean(r.is_active), scoring: JSON.parse(r.scoring_json),
             submission_count: r.submission_count || 0,
@@ -1033,7 +1034,7 @@ export async function onRequest(context) {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
       const exRow = await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first();
       if (!exRow) return errResp("Không tìm thấy mã đề.", 404);
-      if (!canManageExam(user, exRow)) return errResp("Bạn không có quyền sửa đề này.", 403);
+      if (!canViewExam(user, exRow)) return errResp("Bạn không có quyền sửa đề này.", 403);
       const body = await request.json().catch(() => ({}));
       const newTitle = body.title !== undefined && String(body.title).trim() ? String(body.title).trim().slice(0, 200) : exRow.title;
       const newMode = ["immediate", "score_only", "locked"].includes(body.result_mode) ? body.result_mode : exRow.result_mode;
