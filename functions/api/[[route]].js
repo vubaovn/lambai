@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d44)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d55)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d44";
+const APP_VERSION = "v1.0-b1-d55";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
@@ -403,7 +403,9 @@ function bytesToBase64(bytes) {
 }
 
 function base64ToBytes(b64) {
-  const bin = atob(b64);
+  const clean = String(b64 || "").replace(/\s+/g, "");
+  if (!clean) return new Uint8Array(0);
+  const bin = atob(clean);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
@@ -684,14 +686,19 @@ export async function onRequest(context) {
     ).bind(code).all();
     const fullB64 = (chunks || []).map((c) => c.data_b64 || "").join("");
     const rawBytes = base64ToBytes(fullB64);
-    const safeName = encodeURIComponent(meta.filename).replace(/['()]/g, escape);
+    const safeName = encodeURIComponent(meta.filename).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+    const asciiName = String(meta.filename || "dap-an-tu-luan")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[đĐ]/g, "d")
+      .replace(/[^A-Za-z0-9._-]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "dap-an-tu-luan";
     return new Response(rawBytes, {
       status: 200,
       headers: {
-        ...CORS_HEADERS,
         "Content-Type": meta.mime_type || "application/octet-stream",
-        "Content-Disposition": `inline; filename*=UTF-8''${safeName}`,
+        "Content-Disposition": `inline; filename="${asciiName}"; filename*=UTF-8''${safeName}`,
         "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   }
