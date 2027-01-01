@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d49" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d50" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
@@ -689,6 +689,46 @@
         </div>
       </div>
     </div>
+
+    <!-- Modal phân quyền đề cho giáo viên (Chỉ Quản trị tối cao) -->
+    <div id="assignExamModal" class="lb-modal hidden" role="dialog" aria-modal="true" aria-labelledby="assignExamTitle">
+      <div class="lb-modal-card lb-modal-card-sm">
+        <div class="lb-modal-header">
+          <div>
+            <h3 id="assignExamTitle">Phân quyền đề thi</h3>
+            <div class="lb-help">Mã đề: <code id="assignExamCode"></code> · <span id="assignExamName"></span></div>
+          </div>
+          <button id="btnCloseAssignExam" class="lb-btn lb-btn-danger lb-btn-sm" type="button">Đóng</button>
+        </div>
+        <div class="lb-modal-body">
+          <div class="lb-stack">
+            <div>
+              <label class="lb-label" for="assignOwnerSelect">Chủ sở hữu chính (Toàn quyền quản lý đề)</label>
+              <select id="assignOwnerSelect" class="lb-select"></select>
+            </div>
+            <div>
+              <div class="lb-between" style="margin-bottom:6px;">
+                <label class="lb-label" style="margin:0;">Chia sẻ thêm cho giáo viên khác</label>
+                <div class="lb-row">
+                  <button id="btnAssignSelectAll" class="lb-btn lb-btn-sm" type="button">Chọn tất cả</button>
+                  <button id="btnAssignClearAll" class="lb-btn lb-btn-sm" type="button">Bỏ chọn</button>
+                </div>
+              </div>
+              <input id="assignTeacherSearch" class="lb-input" type="text" placeholder="Tìm nhanh theo tên, tài khoản hoặc môn học..." style="margin-bottom:8px;">
+              <div id="assignTeacherList" class="lb-assign-list"></div>
+            </div>
+            <div class="lb-help">
+              <strong>Lưu ý phân quyền:</strong> Chủ sở hữu chính có toàn quyền sửa đề, sửa đáp án, khóa/mở và xóa đề (khi chưa có bài nộp). Giáo viên được chia sẻ sẽ thấy đề trong danh sách để <b>Copy link</b> cho học sinh làm bài, <b>Xem đề &amp; LG</b>, <b>Xem KQ</b> và <b>Xuất Excel</b> (không được sửa cấu hình hay xóa đề).
+            </div>
+            <div id="assignExamMsg" class="lb-banner hidden"></div>
+          </div>
+        </div>
+        <div class="lb-modal-footer">
+          <button id="btnCancelAssignExam" class="lb-btn lb-btn-sm" type="button">Hủy</button>
+          <button id="btnSaveAssignExam" class="lb-btn lb-btn-primary lb-btn-sm" type="button"><i class="fas fa-user-shield"></i> Lưu phân quyền</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <!-- Footer 2 tầng đồng bộ hệ sinh thái chamthi.io.vn -->
@@ -728,14 +768,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d49"></script>
-  <script src="admin.js?v=v10b1d49"></script>
+  <script src="api.js?v=v10b1d50"></script>
+  <script src="admin.js?v=v10b1d50"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d49",
+      ADMIN_VBD: "v1.0-b1-d50",
       HOLD_MS: 5000
     };
   </script>

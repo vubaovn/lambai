@@ -29,6 +29,8 @@ SCHEMA_STATEMENTS = [
         answer_key_json TEXT NOT NULL,
         solutions_json TEXT NOT NULL DEFAULT '{}',
         is_active INTEGER NOT NULL DEFAULT 1,
+        owner_id TEXT NOT NULL DEFAULT 'admin',
+        shared_with_json TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )
@@ -161,6 +163,7 @@ class Storage:
         rows = self._exec(
             """
             SELECT e.code, e.title, e.duration_min, e.result_mode, e.is_active,
+                   e.owner_id, e.shared_with_json,
                    e.scoring_json, e.created_at, e.updated_at,
                    (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
             FROM exams e
@@ -175,6 +178,8 @@ class Storage:
                 "duration_min": r["duration_min"],
                 "result_mode": r["result_mode"],
                 "is_active": bool(r["is_active"]),
+                "owner_id": r.get("owner_id") or "admin",
+                "shared_with": json.loads(r.get("shared_with_json") or "[]"),
                 "scoring": json.loads(r["scoring_json"]),
                 "submission_count": r.get("submission_count", 0),
                 "created_at": r["created_at"],
@@ -193,6 +198,8 @@ class Storage:
             "duration_min": r["duration_min"],
             "result_mode": r["result_mode"],
             "is_active": bool(r["is_active"]),
+            "owner_id": r.get("owner_id") or "admin",
+            "shared_with": json.loads(r.get("shared_with_json") or "[]"),
             "scoring": json.loads(r["scoring_json"]),
             "exam_data": json.loads(r["exam_data_json"]),
             "answer_key": json.loads(r["answer_key_json"]),
@@ -237,6 +244,28 @@ class Storage:
             fetch=False,
         )
         return True
+
+    def update_exam_permissions(self, code: str, owner_id: Optional[str] = None, shared_with: Optional[List[str]] = None) -> None:
+        sets = []
+        params: List[Any] = []
+        if owner_id is not None:
+            sets.append("owner_id = ?")
+            params.append(str(owner_id).strip().lower() or "admin")
+        if shared_with is not None:
+            clean_shared = []
+            seen = set()
+            for u in shared_with:
+                u2 = str(u or "").strip().lower()
+                if u2 and u2 != "admin" and u2 not in seen:
+                    seen.add(u2)
+                    clean_shared.append(u2)
+            sets.append("shared_with_json = ?")
+            params.append(json.dumps(clean_shared, ensure_ascii=False))
+        if not sets:
+            return
+        sets.append("updated_at = ?")
+        params.extend([_now_iso(), code])
+        self._exec(f"UPDATE exams SET {', '.join(sets)} WHERE code = ?", params, fetch=False)
 
     def update_submission_grade(self, sub_id: str, grading: Dict[str, Any]) -> None:
         self._exec(

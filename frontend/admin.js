@@ -683,41 +683,61 @@
       if (ex.grade) flags.push(`<span class="lb-mini-tag">Khối ${escapeHtml(ex.grade)}</span>`);
       if (Number(ex.max_attempts) === 1) flags.push(`<span class="lb-mini-tag lb-mini-warn">1 lần</span>`);
       if (ex.shuffle_questions) flags.push(`<span class="lb-mini-tag lb-mini-teal">Đảo câu</span>`);
+      const canManage = isSuper || ex.can_manage !== false;
+      const sharedList = Array.isArray(ex.shared_with) ? ex.shared_with : [];
+      if (ex.is_shared) flags.push(`<span class="lb-shared-pill" title="Đề được chia sẻ từ ${escapeHtml(ex.owner_id || "admin")}">Chia sẻ</span>`);
       if (ex.open_at || ex.close_at) {
         const scTxt = `${ex.open_at ? fmtShortSched(ex.open_at) : "..."} → ${ex.close_at ? fmtShortSched(ex.close_at) : "..."}`;
         flags.push(`<span class="lb-mini-tag" title="Lịch mở/đóng đề"><i class="fas fa-clock"></i> ${escapeHtml(scTxt)}</span>`);
       }
       const subjSelectHtml = `<div class="lb-exam-subj-row">` +
-        `<select class="lb-subj-inline" data-subj-code="${escapeHtml(ex.code)}" title="Chọn hoặc đổi môn học">` +
-        `<option value="">— Chưa chọn môn —</option>` +
-        optsList.map((n) => `<option value="${escapeHtml(n)}"${n === curSubj ? " selected" : ""}>${escapeHtml(n)}</option>`).join("") +
-        `</select>` +
+        (canManage
+          ? `<select class="lb-subj-inline" data-subj-code="${escapeHtml(ex.code)}" title="Chọn hoặc đổi môn học">` +
+            `<option value="">— Chưa chọn môn —</option>` +
+            optsList.map((n) => `<option value="${escapeHtml(n)}"${n === curSubj ? " selected" : ""}>${escapeHtml(n)}</option>`).join("") +
+            `</select>`
+          : (curSubj ? `<span class="lb-subj-tag">${escapeHtml(curSubj)}</span>` : "")) +
         flags.join("") +
         `</div>`;
-      return `<tr>` +
-        `<td><strong>${escapeHtml(ex.code)}</strong></td>` +
-        `<td><div class="lb-exam-title-line"><strong>${escapeHtml(ex.title)}</strong><button type="button" class="lb-inline-edit-btn" data-edit-exam="${escapeHtml(ex.code)}" title="Sửa tên, khối, môn, lịch mở/đóng"><i class="fas fa-pen"></i></button></div>${subjSelectHtml}</td>` +
-        (isSuper ? `<td>${escapeHtml(ex.owner_id || "admin")}</td>` : "") +
-        `<td><div class="lb-dur-group">` +
+      const ownerCellHtml = isSuper
+        ? `<td><div class="lb-owner-cell"><span>${escapeHtml(ex.owner_id || "admin")}</span>` +
+          (sharedList.length ? `<span class="lb-shared-pill" title="Đã chia sẻ cho: ${escapeHtml(sharedList.join(", "))}">+${sharedList.length} GV</span>` : "") +
+          `</div></td>`
+        : "";
+      const durCellHtml = canManage
+        ? `<td><div class="lb-dur-group">` +
           `<input type="number" min="1" max="360" value="${ex.duration_min || 60}" class="lb-input lb-dur-input" data-dur-input="${escapeHtml(ex.code)}" title="Thời gian làm bài (phút)">` +
           `<button type="button" class="lb-btn lb-btn-sm" data-dur-add="${escapeHtml(ex.code)}" data-add="5" title="Gia hạn thêm 5 phút">+5p</button>` +
           `<button type="button" class="lb-btn lb-btn-sm" data-dur-add="${escapeHtml(ex.code)}" data-add="10" title="Gia hạn thêm 10 phút">+10p</button>` +
           `<button type="button" class="lb-btn lb-btn-sm" data-dur-save="${escapeHtml(ex.code)}" title="Lưu thời gian làm bài">Lưu</button>` +
-        `</div></td>` +
+          `</div></td>`
+        : `<td><span>${ex.duration_min || 60} phút</span></td>`;
+      const modeLabels = { immediate: "Xem ngay + Đáp án", score_only: "Chỉ báo điểm", locked: "Khóa kết quả" };
+      const modeCellHtml = canManage
+        ? `<td><select class="lb-select lb-mode-select" data-mode-code="${escapeHtml(ex.code)}">` +
+          `<option value="immediate"${ex.result_mode === "immediate" ? " selected" : ""}>Xem ngay + Đáp án</option>` +
+          `<option value="score_only"${ex.result_mode === "score_only" ? " selected" : ""}>Chỉ báo điểm</option>` +
+          `<option value="locked"${ex.result_mode === "locked" ? " selected" : ""}>Khóa kết quả</option>` +
+          `</select></td>`
+        : `<td><span class="lb-help">${escapeHtml(modeLabels[ex.result_mode] || ex.result_mode || "")}</span></td>`;
+      return `<tr>` +
+        `<td><strong>${escapeHtml(ex.code)}</strong></td>` +
+        `<td><div class="lb-exam-title-line"><strong>${escapeHtml(ex.title)}</strong>` +
+          (canManage ? `<button type="button" class="lb-inline-edit-btn" data-edit-exam="${escapeHtml(ex.code)}" title="Sửa tên, khối, môn, lịch mở/đóng"><i class="fas fa-pen"></i></button>` : "") +
+        `</div>${subjSelectHtml}</td>` +
+        ownerCellHtml +
+        durCellHtml +
         `<td><span class="lb-badge lb-badge-ok">${ex.submission_count} bài</span></td>` +
-        `<td><select class="lb-select lb-mode-select" data-mode-code="${escapeHtml(ex.code)}">` +
-        `<option value="immediate"${ex.result_mode === "immediate" ? " selected" : ""}>Xem ngay + Đáp án</option>` +
-        `<option value="score_only"${ex.result_mode === "score_only" ? " selected" : ""}>Chỉ báo điểm</option>` +
-        `<option value="locked"${ex.result_mode === "locked" ? " selected" : ""}>Khóa kết quả</option>` +
-        `</select></td>` +
+        modeCellHtml +
         `<td>${statusBadge}</td>` +
         `<td><div class="lb-row">` +
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-view-res="${escapeHtml(ex.code)}">Xem KQ</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-preview-code="${escapeHtml(ex.code)}">Xem đề &amp; LG</button>` +
-        `<button type="button" class="lb-btn lb-btn-sm" data-edit-ak-code="${escapeHtml(ex.code)}" title="Sửa đáp án và tự động chấm lại bài đã nộp">Sửa ĐA</button>` +
-        `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` +
+        (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-edit-ak-code="${escapeHtml(ex.code)}" title="Sửa đáp án và tự động chấm lại bài đã nộp">Sửa ĐA</button>` : "") +
+        (isSuper ? `<button type="button" class="lb-btn lb-btn-sm" data-assign-code="${escapeHtml(ex.code)}" title="Chuyển chủ sở hữu hoặc chia sẻ đề cho giáo viên khác">Phân quyền</button>` : "") +
+        (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` : "") +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
-        ((isSuper || (ex.submission_count || 0) === 0) ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
+        ((isSuper || (canManage && (ex.submission_count || 0) === 0)) ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
         `</div></td></tr>`;
     }).join("");
   }
@@ -1242,6 +1262,12 @@
     const editAkBtn = ev.target.closest("[data-edit-ak-code]");
     if (editAkBtn) {
       openAkEditModal(editAkBtn.dataset.editAkCode);
+      return;
+    }
+
+    const assignBtn = ev.target.closest("[data-assign-code]");
+    if (assignBtn) {
+      openAssignExamModal(assignBtn.dataset.assignCode);
       return;
     }
 
@@ -2158,6 +2184,174 @@
           const cell = p3.closest("[data-ak-cell]");
           if (cell) cell.classList.toggle("is-missing", !p3.value.trim());
         }
+      });
+    }
+  })();
+
+
+  // ==========================================================
+  // PHÂN QUYỀN ĐỀ THI CHO GIÁO VIÊN (CHỈ QUẢN TRỊ TỐI CAO)
+  // ==========================================================
+  let assignExamState = null;
+
+  function renderAssignTeacherList() {
+    if (!assignExamState) return;
+    const listEl = document.getElementById("assignTeacherList");
+    const ownerSel = document.getElementById("assignOwnerSelect");
+    const searchEl = document.getElementById("assignTeacherSearch");
+    if (!listEl) return;
+    const curOwner = (ownerSel ? ownerSel.value : assignExamState.owner_id || "admin").trim().toLowerCase();
+    const q = (searchEl ? searchEl.value : "").trim().toLowerCase();
+    const teachers = (assignExamState.teachers || []).filter((t) => {
+      const u = String(t.username || "").trim().toLowerCase();
+      if (!u || u === curOwner) return false;
+      if (!q) return true;
+      return `${u} ${t.full_name || ""} ${t.subject || ""}`.toLowerCase().includes(q);
+    });
+    if (!teachers.length) {
+      listEl.innerHTML = `<div class="lb-help">Không có giáo viên nào khác để chia sẻ. Hãy tạo tài khoản giáo viên ở tab Quản trị tối cao.</div>`;
+      return;
+    }
+    listEl.innerHTML = teachers.map((t) => {
+      const u = String(t.username || "").trim().toLowerCase();
+      const checked = assignExamState.sharedSet.has(u) ? " checked" : "";
+      const inactive = t.is_active === 0 || t.is_active === false ? " (đang khóa)" : "";
+      return `<label class="lb-assign-item">` +
+        `<input type="checkbox" data-assign-teacher="${escapeHtml(u)}"${checked}>` +
+        `<span><strong>${escapeHtml(t.full_name || u)}</strong> (<code>${escapeHtml(u)}</code>)${escapeHtml(inactive)}</span>` +
+        (t.subject ? `<span class="lb-assign-meta">${escapeHtml(t.subject)}</span>` : "") +
+        `</label>`;
+    }).join("");
+  }
+
+  async function openAssignExamModal(code) {
+    if (authRole !== "super") return;
+    const modal = document.getElementById("assignExamModal");
+    const codeEl = document.getElementById("assignExamCode");
+    const nameEl = document.getElementById("assignExamName");
+    const ownerSel = document.getElementById("assignOwnerSelect");
+    const searchEl = document.getElementById("assignTeacherSearch");
+    const msgEl = document.getElementById("assignExamMsg");
+    if (!modal || !ownerSel) return;
+
+    const ex = (cachedExams || []).find((e) => e.code === code);
+    if (!ex) return;
+
+    if (msgEl) { msgEl.className = "lb-banner hidden"; msgEl.textContent = ""; }
+    if (codeEl) codeEl.textContent = ex.code;
+    if (nameEl) nameEl.textContent = ex.title || "";
+    if (searchEl) searchEl.value = "";
+
+    let teachers = [];
+    try {
+      const resp = await API.apiRequest("/api/super/teachers", { method: "GET", headers: authHeaders() });
+      const data = await resp.json();
+      teachers = data.teachers || [];
+    } catch (err) {
+      setBanner("Không tải được danh sách giáo viên: " + err.message, "err");
+      return;
+    }
+
+    const curOwner = String(ex.owner_id || "admin").trim().toLowerCase();
+    const sharedSet = new Set((ex.shared_with || []).map((u) => String(u).trim().toLowerCase()).filter((u) => u && u !== curOwner && u !== "admin"));
+    assignExamState = { code: ex.code, title: ex.title || "", owner_id: curOwner, sharedSet, teachers };
+
+    ownerSel.innerHTML =
+      `<option value="admin"${curOwner === "admin" ? " selected" : ""}>admin — Quản trị tối cao</option>` +
+      teachers.map((t) => {
+        const u = String(t.username || "").trim().toLowerCase();
+        const label = `${t.full_name || u} (${u})${t.subject ? " — " + t.subject : ""}`;
+        return `<option value="${escapeHtml(u)}"${curOwner === u ? " selected" : ""}>${escapeHtml(label)}</option>`;
+      }).join("");
+
+    renderAssignTeacherList();
+    modal.classList.remove("hidden");
+    const mBody = modal.querySelector(".lb-modal-body");
+    if (mBody) mBody.scrollTop = 0;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeAssignExamModal() {
+    const modal = document.getElementById("assignExamModal");
+    if (modal) modal.classList.add("hidden");
+    document.body.style.overflow = "";
+    assignExamState = null;
+  }
+
+  async function saveAssignExamModal() {
+    if (!assignExamState || authRole !== "super") return;
+    const ownerSel = document.getElementById("assignOwnerSelect");
+    const msgEl = document.getElementById("assignExamMsg");
+    const btn = document.getElementById("btnSaveAssignExam");
+    const newOwner = (ownerSel ? ownerSel.value : "admin").trim().toLowerCase() || "admin";
+    const sharedWith = Array.from(assignExamState.sharedSet).filter((u) => u && u !== newOwner && u !== "admin");
+    if (btn) { btn.disabled = true; btn.textContent = "Đang lưu..."; }
+    try {
+      await API.apiRequest(`/api/admin/exams/${encodeURIComponent(assignExamState.code)}`, {
+        method: "PATCH",
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ owner_id: newOwner, shared_with: sharedWith }),
+      });
+      const sharedTxt = sharedWith.length ? ` · Chia sẻ thêm cho ${sharedWith.length} giáo viên` : "";
+      setBanner(`Đã cập nhật phân quyền đề ${assignExamState.code}: chủ sở hữu ${newOwner}${sharedTxt}.`, "ok");
+      closeAssignExamModal();
+      await loadExams();
+    } catch (err) {
+      if (msgEl) { msgEl.className = "lb-banner lb-banner-err"; msgEl.textContent = err.message || "Lỗi lưu phân quyền."; }
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fas fa-user-shield"></i> Lưu phân quyền`; }
+    }
+  }
+
+  (function bindAssignExamModal() {
+    const modal = document.getElementById("assignExamModal");
+    const btnClose = document.getElementById("btnCloseAssignExam");
+    const btnCancel = document.getElementById("btnCancelAssignExam");
+    const btnSave = document.getElementById("btnSaveAssignExam");
+    const ownerSel = document.getElementById("assignOwnerSelect");
+    const searchEl = document.getElementById("assignTeacherSearch");
+    const listEl = document.getElementById("assignTeacherList");
+    const btnAll = document.getElementById("btnAssignSelectAll");
+    const btnClear = document.getElementById("btnAssignClearAll");
+    if (btnClose) btnClose.addEventListener("click", closeAssignExamModal);
+    if (btnCancel) btnCancel.addEventListener("click", closeAssignExamModal);
+    if (btnSave) btnSave.addEventListener("click", saveAssignExamModal);
+    if (modal) modal.addEventListener("click", (e) => { if (e.target === modal) closeAssignExamModal(); });
+    if (ownerSel) {
+      ownerSel.addEventListener("change", () => {
+        if (!assignExamState) return;
+        assignExamState.owner_id = ownerSel.value;
+        assignExamState.sharedSet.delete(ownerSel.value);
+        renderAssignTeacherList();
+      });
+    }
+    if (searchEl) searchEl.addEventListener("input", renderAssignTeacherList);
+    if (listEl) {
+      listEl.addEventListener("change", (e) => {
+        if (!assignExamState) return;
+        const cb = e.target.closest("[data-assign-teacher]");
+        if (!cb) return;
+        const u = cb.dataset.assignTeacher;
+        if (cb.checked) assignExamState.sharedSet.add(u);
+        else assignExamState.sharedSet.delete(u);
+      });
+    }
+    if (btnAll) {
+      btnAll.addEventListener("click", () => {
+        if (!assignExamState) return;
+        const curOwner = (ownerSel ? ownerSel.value : assignExamState.owner_id || "admin").trim().toLowerCase();
+        for (const t of (assignExamState.teachers || [])) {
+          const u = String(t.username || "").trim().toLowerCase();
+          if (u && u !== curOwner && u !== "admin") assignExamState.sharedSet.add(u);
+        }
+        renderAssignTeacherList();
+      });
+    }
+    if (btnClear) {
+      btnClear.addEventListener("click", () => {
+        if (!assignExamState) return;
+        assignExamState.sharedSet.clear();
+        renderAssignTeacherList();
       });
     }
   })();

@@ -213,6 +213,8 @@ class UpdateExamReq(BaseModel):
     is_active: Optional[bool] = None
     duration_min: Optional[int] = Field(default=None, ge=1, le=360)
     answer_key: Optional[Dict[str, Any]] = None
+    owner_id: Optional[str] = None
+    shared_with: Optional[List[str]] = None
 
 
 class SubmitReq(BaseModel):
@@ -308,7 +310,16 @@ def patch_exam(code: str, req: UpdateExamReq, _: bool = Depends(_verify_token)):
                 g = grade_submission(updated_ex, sub.get("answers") or {})
                 store.update_submission_grade(sub["id"], g)
                 regraded_count += 1
-    return {"status": "updated", "code": code, "regraded_count": regraded_count}
+    if req.owner_id is not None or req.shared_with is not None:
+        store.update_exam_permissions(code, owner_id=req.owner_id, shared_with=req.shared_with)
+    ex_after = store.get_exam(code) or {}
+    return {
+        "status": "updated",
+        "code": code,
+        "regraded_count": regraded_count,
+        "owner_id": ex_after.get("owner_id", "admin"),
+        "shared_with": ex_after.get("shared_with", []),
+    }
 
 
 @app.delete("/api/admin/exams/{code}")

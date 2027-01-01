@@ -196,6 +196,7 @@ async function ensureSchema(db) {
     "ALTER TABLE exams ADD COLUMN shuffle_questions INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE exams ADD COLUMN open_at TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE exams ADD COLUMN close_at TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE exams ADD COLUMN shared_with_json TEXT NOT NULL DEFAULT '[]'",
   ];
   for (const sql of alters) {
     try { await db.prepare(sql).run(); } catch (_) {}
@@ -330,6 +331,7 @@ function hydrateExam(row) {
     open_at: row.open_at || "",
     close_at: row.close_at || "",
     owner_id: row.owner_id || "admin",
+    shared_with: parseSharedWith(row.shared_with_json),
     duration_min: row.duration_min,
     result_mode: row.result_mode,
     is_active: Boolean(row.is_active),
@@ -400,8 +402,29 @@ function normOwner(val) {
   return String(val || "admin").trim().toLowerCase();
 }
 
+function parseSharedWith(val) {
+  let arr = [];
+  if (Array.isArray(val)) arr = val;
+  else if (typeof val === "string" && val.trim()) {
+    try { const parsed = JSON.parse(val); if (Array.isArray(parsed)) arr = parsed; } catch {}
+  }
+  const seen = new Set();
+  const out = [];
+  for (const x of arr) {
+    const u = String(x || "").trim().toLowerCase();
+    if (u && u !== "admin" && !seen.has(u)) { seen.add(u); out.push(u); }
+  }
+  return out;
+}
+
 function canManageExam(user, ex) {
   return user.role === "super" || normOwner(ex.owner_id) === normOwner(user.username);
+}
+
+function canViewExam(user, ex) {
+  if (canManageExam(user, ex)) return true;
+  const shared = parseSharedWith(ex.shared_with !== undefined ? ex.shared_with : ex.shared_with_json);
+  return shared.includes(normOwner(user.username));
 }
 
 export async function onRequest(context) {
@@ -902,29 +925,44 @@ export async function onRequest(context) {
       return jsonResp({ subjects: results || [], teacher_subject: teacherSubject });
     }
     if (method === "GET" && segments.length === 2 && segments[1] === "exams") {
+      const uname = normOwner(user.username);
       const sql = user.role === "super"
         ? `SELECT e.code, e.title, e.subject, e.grade, e.max_attempts, e.shuffle_questions, e.open_at, e.close_at,
-                  e.owner_id, e.duration_min, e.result_mode, e.is_active,
+                  e.owner_id, e.shared_with_json, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
            FROM exams e ORDER BY e.created_at DESC`
         : `SELECT e.code, e.title, e.subject, e.grade, e.max_attempts, e.shuffle_questions, e.open_at, e.close_at,
-                  e.owner_id, e.duration_min, e.result_mode, e.is_active,
+                  e.owner_id, e.shared_with_json, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
                   (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count
-           FROM exams e WHERE LOWER(TRIM(e.owner_id)) = ? ORDER BY e.created_at DESC`;
+           FROM exams e
+           WHERE LOWER(TRIM(e.owner_id)) = ? OR LOWER(COALESCE(e.shared_with_json, '[]')) LIKE ?
+           ORDER BY e.created_at DESC`;
       const stmt = env.DB.prepare(sql);
-      const { results } = user.role === "super" ? await stmt.all() : await stmt.bind(normOwner(user.username)).all();
-      const exams = (results || []).map((r) => ({
-        code: r.code, title: r.title, subject: r.subject || "", grade: r.grade || "",
-        max_attempts: Number(r.max_attempts || 0), shuffle_questions: Boolean(r.shuffle_questions),
-        open_at: r.open_at || "", close_at: r.close_at || "",
-        owner_id: r.owner_id || "admin",
-        duration_min: r.duration_min, result_mode: r.result_mode,
-        is_active: Boolean(r.is_active), scoring: JSON.parse(r.scoring_json),
-        submission_count: r.submission_count || 0,
-        created_at: r.created_at, updated_at: r.updated_at,
-      }));
+      const { results } = user.role === "super"
+        ? await stmt.all()
+        : await stmt.bind(uname, `%"${uname}"%`).all();
+      const exams = (results || [])
+        .filter((r) => user.role === "super" || canViewExam(user, r))
+        .map((r) => {
+          const own = r.owner_id || "admin";
+          const shared = parseSharedWith(r.shared_with_json);
+          const canMgr = user.role === "super" || normOwner(own) === uname;
+          return {
+            code: r.code, title: r.title, subject: r.subject || "", grade: r.grade || "",
+            max_attempts: Number(r.max_attempts || 0), shuffle_questions: Boolean(r.shuffle_questions),
+            open_at: r.open_at || "", close_at: r.close_at || "",
+            owner_id: own,
+            shared_with: shared,
+            is_shared: user.role !== "super" && !canMgr,
+            can_manage: canMgr,
+            duration_min: r.duration_min, result_mode: r.result_mode,
+            is_active: Boolean(r.is_active), scoring: JSON.parse(r.scoring_json),
+            submission_count: r.submission_count || 0,
+            created_at: r.created_at, updated_at: r.updated_at,
+          };
+        });
       return jsonResp({ exams, storage: "cloudflare_d1", role: user.role, username: user.username });
     }
 
@@ -1009,6 +1047,33 @@ export async function onRequest(context) {
       if (newOpenAt && newCloseAt && Date.parse(newCloseAt) <= Date.parse(newOpenAt)) {
         return errResp("Giờ đóng đề phải sau giờ mở đề.", 400);
       }
+      let newOwner = exRow.owner_id || "admin";
+      let newSharedArr = parseSharedWith(exRow.shared_with_json);
+      if (user.role === "super") {
+        if (body.owner_id !== undefined) {
+          const cand = normOwner(body.owner_id);
+          if (cand !== "admin") {
+            const tExists = await env.DB.prepare("SELECT username FROM teachers WHERE LOWER(TRIM(username)) = ?").bind(cand).first();
+            if (!tExists) return errResp(`Không tìm thấy giáo viên '${cand}'.`, 400);
+            newOwner = tExists.username;
+          } else {
+            newOwner = "admin";
+          }
+        }
+        if (body.shared_with !== undefined) {
+          const rawList = parseSharedWith(body.shared_with).filter((u) => u !== normOwner(newOwner));
+          if (rawList.length) {
+            const { results: allT } = await env.DB.prepare("SELECT username FROM teachers").all();
+            const validSet = new Set((allT || []).map((t) => normOwner(t.username)));
+            newSharedArr = rawList.filter((u) => validSet.has(u));
+          } else {
+            newSharedArr = [];
+          }
+        } else {
+          newSharedArr = newSharedArr.filter((u) => u !== normOwner(newOwner));
+        }
+      }
+      const newSharedJson = JSON.stringify(newSharedArr);
       const hasNewAk = body.answer_key && typeof body.answer_key === "object" && !Array.isArray(body.answer_key);
       const newAkJson = hasNewAk ? JSON.stringify({
         part1: (body.answer_key.part1 && typeof body.answer_key.part1 === "object") ? body.answer_key.part1 : {},
@@ -1018,9 +1083,10 @@ export async function onRequest(context) {
       await env.DB.prepare(
         `UPDATE exams
          SET title = ?, result_mode = ?, is_active = ?, duration_min = ?, subject = ?,
-             grade = ?, max_attempts = ?, shuffle_questions = ?, open_at = ?, close_at = ?, answer_key_json = ?, updated_at = ?
+             grade = ?, max_attempts = ?, shuffle_questions = ?, open_at = ?, close_at = ?,
+             owner_id = ?, shared_with_json = ?, answer_key_json = ?, updated_at = ?
          WHERE code = ?`
-      ).bind(newTitle, newMode, newActive, newDur, newSubj, newGrade, newMaxAtt, newShuf, newOpenAt, newCloseAt, newAkJson, nowIso(), code).run();
+      ).bind(newTitle, newMode, newActive, newDur, newSubj, newGrade, newMaxAtt, newShuf, newOpenAt, newCloseAt, newOwner, newSharedJson, newAkJson, nowIso(), code).run();
       let regradedCount = 0;
       if (hasNewAk) {
         const updatedEx = hydrateExam({ ...exRow, answer_key_json: newAkJson });
@@ -1044,7 +1110,7 @@ export async function onRequest(context) {
           }
         }
       }
-      return jsonResp({ status: "updated", code, regraded_count: regradedCount });
+      return jsonResp({ status: "updated", code, regraded_count: regradedCount, owner_id: newOwner, shared_with: newSharedArr });
     }
 
     if (method === "DELETE" && segments.length === 3 && segments[1] === "exams") {
@@ -1067,7 +1133,7 @@ export async function onRequest(context) {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
       const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
       if (!ex) return errResp("Không tìm thấy mã đề.", 404);
-      if (!canManageExam(user, ex)) return errResp("Bạn không có quyền xem kết quả đề này.", 403);
+      if (!canViewExam(user, ex)) return errResp("Bạn không có quyền xem kết quả đề này.", 403);
       const { results } = await env.DB.prepare(
         "SELECT * FROM submissions WHERE exam_code = ? ORDER BY submitted_at DESC"
       ).bind(code).all();
@@ -1126,7 +1192,7 @@ export async function onRequest(context) {
       const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
       const sub = hydrateSub(await env.DB.prepare("SELECT * FROM submissions WHERE id = ?").bind(subId).first());
       if (!ex || !sub || sub.exam_code !== ex.code) return errResp("Không tìm thấy phiếu kết quả.", 404);
-      if (!canManageExam(user, ex)) return errResp("Bạn không có quyền xem bài nộp này.", 403);
+      if (!canViewExam(user, ex)) return errResp("Bạn không có quyền xem bài nộp này.", 403);
       return jsonResp(formatStudentResult({ ...ex, result_mode: "immediate" }, sub));
     }
 
@@ -1134,7 +1200,7 @@ export async function onRequest(context) {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
       const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
       if (!ex) return errResp("Không tìm thấy mã đề.", 404);
-      if (!canManageExam(user, ex)) return errResp("Bạn không có quyền xuất điểm đề này.", 403);
+      if (!canViewExam(user, ex)) return errResp("Bạn không có quyền xuất điểm đề này.", 403);
       const { results } = await env.DB.prepare(
         "SELECT * FROM submissions WHERE exam_code = ? ORDER BY submitted_at DESC"
       ).bind(code).all();
