@@ -9,8 +9,8 @@
   const ROLE_KEY = "lambai_admin_role_v1";
   const USER_KEY = "lambai_admin_user_v1";
   let authToken = sessionStorage.getItem(TOKEN_KEY) || "";
-  let authRole = sessionStorage.getItem(ROLE_KEY) || "super";
-  let authUser = sessionStorage.getItem(USER_KEY) || "admin";
+  let authRole = sessionStorage.getItem(ROLE_KEY) || "";
+  let authUser = sessionStorage.getItem(USER_KEY) || "";
   let loginMode = "teacher";
   let parsedExam = null;
   let activeResults = null;
@@ -95,6 +95,7 @@
     publishedLinkBox: document.getElementById("publishedLinkBox"),
     filterExamSearch: document.getElementById("filterExamSearch"),
     filterExamGrade: document.getElementById("filterExamGrade"),
+    filterExamOwner: document.getElementById("filterExamOwner"),
     filterExamSubject: document.getElementById("filterExamSubject"),
     btnRefreshExams: document.getElementById("btnRefreshExams"),
     thOwnerCol: document.getElementById("thOwnerCol"),
@@ -178,12 +179,46 @@
     if (els.btnChangePass) els.btnChangePass.classList.toggle("hidden", isSuper);
     if (els.storageBadge) els.storageBadge.classList.toggle("hidden", !isSuper);
     if (els.thOwnerCol) els.thOwnerCol.classList.toggle("hidden", !isSuper);
-    els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `Giáo viên: ${authUser}`;
+    if (els.filterExamOwner) els.filterExamOwner.classList.toggle("hidden", !isSuper);
+    els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `Giáo viên: ${authUser || ""}`;
   }
 
   function syncBodyModalLock() {
-    const anyOpen = [els.subModal, els.passModal, els.examEditModal].some((m) => m && !m.classList.contains("hidden"));
+    const modals = [
+      els.subModal,
+      els.passModal,
+      els.examEditModal,
+      document.getElementById("akEditModal"),
+      document.getElementById("assignExamModal"),
+    ];
+    const anyOpen = modals.some((m) => m && !m.classList.contains("hidden"));
     document.body.classList.toggle("lb-modal-open", anyOpen);
+  }
+
+  function resetSessionState() {
+    cachedExams = [];
+    activeResults = null;
+    activeModalSub = null;
+    parsedExam = null;
+    allSubjects = [];
+    teacherDefaultSubject = "";
+    editingExamCode = "";
+    akEditState = null;
+    assignExamState = null;
+    if (els.examListBody) els.examListBody.innerHTML = "";
+    if (els.resultsPanel) els.resultsPanel.classList.add("hidden");
+    if (els.filterExamSearch) els.filterExamSearch.value = "";
+    if (els.filterExamGrade) els.filterExamGrade.value = "";
+    if (els.filterExamSubject) els.filterExamSubject.value = "";
+    if (els.filterExamOwner) els.filterExamOwner.value = "";
+    if (els.teacherListBody) els.teacherListBody.innerHTML = "";
+    if (els.heavyExamBody) els.heavyExamBody.innerHTML = "";
+    ["subModal", "passModal", "examEditModal", "akEditModal", "assignExamModal"].forEach((id) => {
+      const m = document.getElementById(id);
+      if (m) m.classList.add("hidden");
+    });
+    syncBodyModalLock();
+    switchTab("upload");
   }
 
   function localInputToIso(val) {
@@ -303,9 +338,10 @@
         body: JSON.stringify(payload),
       });
       const data = await resp.json();
+      resetSessionState();
       authToken = data.token;
-      authRole = data.role || "super";
-      authUser = data.username || "admin";
+      authRole = data.role || "teacher";
+      authUser = data.username || "";
       sessionStorage.setItem(TOKEN_KEY, authToken);
       sessionStorage.setItem(ROLE_KEY, authRole);
       sessionStorage.setItem(USER_KEY, authUser);
@@ -637,9 +673,25 @@
         headers: authHeaders(),
       }, (s) => setBanner(s, "info"));
       const data = await resp.json();
+      if (data.role) {
+        authRole = data.role;
+        sessionStorage.setItem(ROLE_KEY, authRole);
+      }
+      if (data.username) {
+        authUser = data.username;
+        sessionStorage.setItem(USER_KEY, authUser);
+      }
+      applyRoleUI();
       updateStorageBadge(data.storage);
       setBanner("", "info");
       cachedExams = data.exams || [];
+      if (els.filterExamOwner && authRole === "super") {
+        const prevOwner = els.filterExamOwner.value || "";
+        const owners = Array.from(new Set(cachedExams.map((e) => e.owner_id || "admin"))).sort();
+        els.filterExamOwner.innerHTML =
+          `<option value="">Tất cả giáo viên</option>` +
+          owners.map((o) => `<option value="${escapeHtml(o)}"${o === prevOwner ? " selected" : ""}>${escapeHtml(o)}</option>`).join("");
+      }
       syncSubjectControls();
       renderExamList(cachedExams);
     } catch (err) {
@@ -649,10 +701,12 @@
 
   function renderExamList(exams) {
     const isSuper = authRole === "super";
+    const filterOwner = isSuper && els.filterExamOwner ? els.filterExamOwner.value : "";
     const filterSubj = els.filterExamSubject ? els.filterExamSubject.value : "";
     const filterGrade = els.filterExamGrade ? els.filterExamGrade.value : "";
     const qText = (els.filterExamSearch ? els.filterExamSearch.value : "").trim().toLowerCase();
     const list = (exams || []).filter((ex) => {
+      if (filterOwner && (ex.owner_id || "admin") !== filterOwner) return false;
       if (filterSubj === "__none__" && ex.subject) return false;
       if (filterSubj && filterSubj !== "__none__" && (ex.subject || "") !== filterSubj) return false;
       if (filterGrade && (ex.grade || "") !== filterGrade) return false;
@@ -700,8 +754,11 @@
         flags.join("") +
         `</div>`;
       const ownerCellHtml = isSuper
-        ? `<td><div class="lb-owner-cell"><span>${escapeHtml(ex.owner_id || "admin")}</span>` +
+        ? `<td><div class="lb-owner-cell">` +
+          `<div class="lb-owner-top"><span>${escapeHtml(ex.owner_id || "admin")}</span>` +
           (sharedList.length ? `<span class="lb-shared-pill" title="Đã chia sẻ cho: ${escapeHtml(sharedList.join(", "))}">+${sharedList.length} GV</span>` : "") +
+          `</div>` +
+          `<button type="button" class="lb-btn lb-btn-sm lb-btn-assign" data-assign-code="${escapeHtml(ex.code)}" title="Chuyển chủ sở hữu hoặc chia sẻ đề cho giáo viên khác"><i class="fas fa-user-shield"></i> Phân quyền</button>` +
           `</div></td>`
         : "";
       const durCellHtml = canManage
@@ -734,7 +791,6 @@
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-view-res="${escapeHtml(ex.code)}">Xem KQ</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-preview-code="${escapeHtml(ex.code)}">Xem đề &amp; LG</button>` +
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-edit-ak-code="${escapeHtml(ex.code)}" title="Sửa đáp án và tự động chấm lại bài đã nộp">Sửa ĐA</button>` : "") +
-        (isSuper ? `<button type="button" class="lb-btn lb-btn-sm" data-assign-code="${escapeHtml(ex.code)}" title="Chuyển chủ sở hữu hoặc chia sẻ đề cho giáo viên khác">Phân quyền</button>` : "") +
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` : "") +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
         ((isSuper || (canManage && (ex.submission_count || 0) === 0)) ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
@@ -1090,9 +1146,12 @@
   els.inputPin.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
   els.btnLogout.addEventListener("click", () => {
     authToken = "";
+    authRole = "";
+    authUser = "";
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(ROLE_KEY);
     sessionStorage.removeItem(USER_KEY);
+    resetSessionState();
     els.viewDashboard.classList.add("hidden");
     els.viewLogin.classList.remove("hidden");
     setLoginMode("teacher");
@@ -1355,6 +1414,7 @@
     }
   });
 
+  if (els.filterExamOwner) els.filterExamOwner.addEventListener("change", () => renderExamList(cachedExams));
   if (els.filterExamSubject) els.filterExamSubject.addEventListener("change", () => renderExamList(cachedExams));
   if (els.filterExamGrade) els.filterExamGrade.addEventListener("change", () => renderExamList(cachedExams));
   if (els.filterExamSearch) els.filterExamSearch.addEventListener("input", () => renderExamList(cachedExams));
@@ -2253,7 +2313,7 @@
     modal.classList.remove("hidden");
     const mBody = modal.querySelector(".lb-modal-body");
     if (mBody) mBody.scrollTop = 0;
-    document.body.classList.add("lb-modal-open");
+    syncBodyModalLock();
 
     let teachers = [];
     try {
@@ -2287,7 +2347,7 @@
   function closeAssignExamModal() {
     const modal = document.getElementById("assignExamModal");
     if (modal) modal.classList.add("hidden");
-    document.body.classList.remove("lb-modal-open");
+    syncBodyModalLock();
     assignExamState = null;
   }
 

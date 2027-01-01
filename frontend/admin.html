@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d51" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d52" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
@@ -358,6 +358,9 @@
                 <option value="11">Khối 11</option>
                 <option value="12">Khối 12</option>
                 <option value="Khác">Khác</option>
+              </select>
+              <select id="filterExamOwner" class="lb-select lb-select-compact hidden" title="Lọc đề theo giáo viên">
+                <option value="">Tất cả giáo viên</option>
               </select>
               <select id="filterExamSubject" class="lb-select lb-select-compact" title="Lọc đề theo môn học">
                 <option value="">Tất cả môn</option>
@@ -768,14 +771,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d51"></script>
-  <script src="admin.js?v=v10b1d51"></script>
+  <script src="api.js?v=v10b1d52"></script>
+  <script src="admin.js?v=v10b1d52"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d51",
+      ADMIN_VBD: "v1.0-b1-d52",
       HOLD_MS: 5000
     };
   </script>

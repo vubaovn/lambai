@@ -808,7 +808,8 @@ export async function onRequest(context) {
       // DELETE /api/super/teachers/:username
       if (method === "DELETE" && segments.length === 3 && segments[1] === "teachers") {
         const uname = decodeURIComponent(segments[2]).trim().toLowerCase();
-        await env.DB.prepare("DELETE FROM teachers WHERE username = ?").bind(uname).run();
+        await env.DB.prepare("UPDATE exams SET owner_id = 'admin' WHERE LOWER(TRIM(owner_id)) = ?").bind(uname).run();
+        await env.DB.prepare("DELETE FROM teachers WHERE LOWER(TRIM(username)) = ?").bind(uname).run();
         return jsonResp({ status: "deleted", username: uname });
       }
 
