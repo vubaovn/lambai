@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d72");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d73");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -536,8 +536,7 @@
       const mtCount = await countMathTypeInDocxBuffer(await file.arrayBuffer());
       if (mtCount > 0) {
         els.parsedMtWarn.innerHTML =
-          `<strong>Phát hiện ${mtCount} công thức MathType trong đề:</strong> Nên chuyển sang <strong>Word Equation (EQ)</strong> để công thức hiển thị sắc nét, thẳng hàng và tải nhanh nhất trên điện thoại của học sinh. ` +
-          `<a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>`;
+          `<strong>Phát hiện ${mtCount} công thức MathType:</strong> Hệ thống sẽ tự động chuyển sang công thức web khi bấm Phân tích đề (thầy cô nhớ soát nhanh bản xem trước ở Bước 2).`;
         els.parsedMtWarn.classList.remove("hidden");
       }
     } catch (_) {}
@@ -583,24 +582,45 @@
         ? await window.VBExamParser.inspectMathType(ab)
         : { count: await countMathTypeInDocxBuffer(ab) };
       const mtCount = mtInfo.count || 0;
+      let workBuf = ab;
+      let mtConvSummary = null;
       if (mtCount > 0) {
-        parsedExam = null;
-        if (els.parsedBox) els.parsedBox.classList.add("hidden");
-        setBanner("", "info");
-        if (els.uploadMtBlock) {
-          els.uploadMtBlock.innerHTML =
-            `<strong>Chưa thể tạo đề — Phát hiện ${mtCount} công thức MathType trong tệp Word:</strong> Trình duyệt web không hiển thị được công thức MathType nên học sinh sẽ bị trống đề và đáp án. Thầy cô vui lòng chuyển toàn bộ công thức sang <strong>Word Equation (EQ)</strong> trong vài giây (miễn phí, giữ nguyên bố cục đề) rồi tải lại tại đây: ` +
-            `<a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>`;
-          els.uploadMtBlock.classList.remove("hidden");
+        if (window.VBMathType && typeof window.VBMathType.convertDocxMathTypeToOmmlBuffer === "function" && typeof window.JSZip !== "undefined") {
+          setBanner(`Đang tự động chuyển ${mtCount} công thức MathType sang công thức web...`, "info");
+          const conv = await window.VBMathType.convertDocxMathTypeToOmmlBuffer(ab, window.JSZip);
+          workBuf = conv.buffer || ab;
+          mtConvSummary = conv;
+          if (conv.converted === 0 && conv.failed > 0) {
+            parsedExam = null;
+            if (els.parsedBox) els.parsedBox.classList.add("hidden");
+            setBanner("", "info");
+            if (els.uploadMtBlock) {
+              els.uploadMtBlock.innerHTML =
+                `<strong>Không thể tự động giải mã ${conv.failed} công thức MathType cũ trong tệp Word:</strong> Thầy cô vui lòng chuyển sang <strong>Word Equation (EQ)</strong> trong Word (MathType → Convert Equations) hoặc qua công cụ: ` +
+                `<a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>`;
+              els.uploadMtBlock.classList.remove("hidden");
+            }
+            return;
+          }
+        } else {
+          parsedExam = null;
+          if (els.parsedBox) els.parsedBox.classList.add("hidden");
+          setBanner("", "info");
+          if (els.uploadMtBlock) {
+            els.uploadMtBlock.innerHTML =
+              `<strong>Phát hiện ${mtCount} công thức MathType (chưa nạp được bộ chuyển đổi từ CDN):</strong> Vui lòng bấm Ctrl + F5 để thử lại hoặc chuyển sang <strong>Word Equation (EQ)</strong> tại: ` +
+              `<a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>`;
+            els.uploadMtBlock.classList.remove("hidden");
+          }
+          return;
         }
-        return;
       }
 
       // Ưu tiên phân tích trực tiếp trên trình duyệt bằng lõi CDN VBExamParser + VBOmmlHtml (tức thì < 1s, đồng bộ chuẩn TRONDE)
       let browserParsed = null;
       if (window.VBExamParser && window.VBOmmlHtml && typeof window.JSZip !== "undefined") {
         try {
-          const ast = await window.VBExamParser.parseDocx(ab, { flattenNumbering: true });
+          const ast = await window.VBExamParser.parseDocx(workBuf, { flattenNumbering: true });
           const payload = await window.VBOmmlHtml.examAstToLambaiPayload(ast, f.name);
           if (payload && payload.counts && payload.counts.total > 0) {
             browserParsed = payload;
@@ -614,7 +634,10 @@
         parsedExam = browserParsed;
       } else {
         const fd = new FormData();
-        fd.append("file", f);
+        const uploadFile = (workBuf !== ab)
+          ? new File([workBuf], f.name, { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
+          : f;
+        fd.append("file", uploadFile);
         const resp = await API.parserRequest("/api/admin/exams/parse-docx", {
           method: "POST",
           headers: authHeaders(),
@@ -625,6 +648,17 @@
       }
       setBanner("", "info");
       renderParsedPreview();
+      if (mtConvSummary && mtConvSummary.converted > 0 && els.parsedMtWarn) {
+        if (mtConvSummary.failed > 0) {
+          els.parsedMtWarn.innerHTML =
+            `<strong>Đã tự động chuyển ${mtConvSummary.converted}/${mtConvSummary.converted + mtConvSummary.failed} công thức MathType sang công thức web</strong> (còn ${mtConvSummary.failed} công thức cũ chưa đọc được — thầy cô nhớ kiểm tra kỹ ở bản xem trước bên dưới hoặc dùng ` +
+            `<a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>).`;
+        } else {
+          els.parsedMtWarn.innerHTML =
+            `<strong>Đã tự động chuyển ${mtConvSummary.converted} công thức MathType sang công thức web:</strong> Thầy cô soát nhanh bản xem trước bên dưới trước khi lưu đề nhé.`;
+        }
+        els.parsedMtWarn.classList.remove("hidden");
+      }
     } catch (err) {
       const rawMsg = (err && err.message) ? String(err.message) : "";
       const isRawJsErr = err instanceof ReferenceError || err instanceof TypeError || err instanceof SyntaxError || /\b(is not defined|Cannot read properties|Unexpected token|Failed to fetch)\b/i.test(rawMsg);
