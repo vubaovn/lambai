@@ -2,15 +2,37 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d69");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d71");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
   const ROLE_KEY = "lambai_admin_role_v1";
   const USER_KEY = "lambai_admin_user_v1";
-  let authToken = sessionStorage.getItem(TOKEN_KEY) || "";
-  let authRole = sessionStorage.getItem(ROLE_KEY) || "";
-  let authUser = sessionStorage.getItem(USER_KEY) || "";
+  function readStoredAuth(key) {
+    return localStorage.getItem(key) || sessionStorage.getItem(key) || "";
+  }
+  function persistAuth(token, role, user, remember) {
+    const target = remember ? localStorage : sessionStorage;
+    const other = remember ? sessionStorage : localStorage;
+    [TOKEN_KEY, ROLE_KEY, USER_KEY].forEach((k) => other.removeItem(k));
+    target.setItem(TOKEN_KEY, token);
+    target.setItem(ROLE_KEY, role);
+    target.setItem(USER_KEY, user);
+  }
+  function updateStoredField(key, val) {
+    if (localStorage.getItem(TOKEN_KEY)) localStorage.setItem(key, val);
+    else sessionStorage.setItem(key, val);
+  }
+  function clearStoredAuth() {
+    [TOKEN_KEY, ROLE_KEY, USER_KEY].forEach((k) => {
+      localStorage.removeItem(k);
+      sessionStorage.removeItem(k);
+    });
+  }
+
+  let authToken = readStoredAuth(TOKEN_KEY);
+  let authRole = readStoredAuth(ROLE_KEY);
+  let authUser = readStoredAuth(USER_KEY);
   let loginMode = "teacher";
   let parsedExam = null;
   let activeResults = null;
@@ -416,9 +438,9 @@
       authToken = data.token;
       authRole = data.role || "teacher";
       authUser = data.username || "";
-      sessionStorage.setItem(TOKEN_KEY, authToken);
-      sessionStorage.setItem(ROLE_KEY, authRole);
-      sessionStorage.setItem(USER_KEY, authUser);
+      const chkRem = document.getElementById("chkRememberLogin");
+      const remember = !chkRem || !!chkRem.checked;
+      persistAuth(authToken, authRole, authUser, remember);
       updateStorageBadge(data.storage);
       applyRoleUI();
       setBanner("", "info");
@@ -531,7 +553,7 @@
   async function parseDocx() {
     const f = els.inputDocx.files && els.inputDocx.files[0];
     if (!f) {
-      setBanner("Vui lòng chọn tệp đề thi Word (.docx) trước.", "warn");
+      setBanner("Vui lòng chọn tệp đề thi Word (.docx) hoặc LaTeX (.tex / .zip) trước.", "warn");
       return;
     }
     hideMtBlock();
@@ -539,10 +561,28 @@
       els.parsedMtWarn.classList.add("hidden");
       els.parsedMtWarn.innerHTML = "";
     }
-    setBanner("Đang kiểm tra công thức và phân tích đề thi...", "info");
+    const lowerName = String(f.name || "").toLowerCase();
+    const isLatexInput = lowerName.endsWith(".tex") || lowerName.endsWith(".zip");
+    setBanner(isLatexInput ? "Đang phân tích đề thi LaTeX..." : "Đang kiểm tra công thức và phân tích đề thi...", "info");
     els.btnParseDocx.disabled = true;
     try {
-      const mtCount = await countMathTypeInDocxBuffer(await f.arrayBuffer());
+      const ab = await f.arrayBuffer();
+      if (isLatexInput) {
+        if (!window.VBTexParser || typeof window.VBTexParser.parseTexToLambaiPayload !== "function") {
+          throw new Error("Chưa tải được bộ đọc đề LaTeX. Vui lòng nhấn Ctrl + F5 để tải lại trang.");
+        }
+        parsedExam = await window.VBTexParser.parseTexToLambaiPayload(ab, f.name, {
+          tikzRendererUrl: "https://tronde-tex-api.onrender.com/api/render-tikz",
+          onTikzProgress: (n) => setBanner(`Đang biên dịch ${n} hình vẽ TikZ sang ảnh...`, "info"),
+        });
+        setBanner("", "info");
+        renderParsedPreview();
+        return;
+      }
+      const mtInfo = (window.VBExamParser && typeof window.VBExamParser.inspectMathType === "function")
+        ? await window.VBExamParser.inspectMathType(ab)
+        : { count: await countMathTypeInDocxBuffer(ab) };
+      const mtCount = mtInfo.count || 0;
       if (mtCount > 0) {
         parsedExam = null;
         if (els.parsedBox) els.parsedBox.classList.add("hidden");
@@ -555,15 +595,34 @@
         }
         return;
       }
-      const fd = new FormData();
-      fd.append("file", f);
-      const resp = await API.parserRequest("/api/admin/exams/parse-docx", {
-        method: "POST",
-        headers: authHeaders(),
-        body: fd,
-        timeoutMs: 60000,
-      }, (s) => setBanner(s, "info"));
-      parsedExam = await resp.json();
+
+      // Ưu tiên phân tích trực tiếp trên trình duyệt bằng lõi CDN VBExamParser + VBOmmlHtml (tức thì < 1s, đồng bộ chuẩn TRONDE)
+      let browserParsed = null;
+      if (window.VBExamParser && window.VBOmmlHtml && typeof window.JSZip !== "undefined") {
+        try {
+          const ast = await window.VBExamParser.parseDocx(ab, { flattenNumbering: true });
+          const payload = await window.VBOmmlHtml.examAstToLambaiPayload(ast, f.name);
+          if (payload && payload.counts && payload.counts.total > 0) {
+            browserParsed = payload;
+          }
+        } catch (browserErr) {
+          console.warn("VBExamParser fallback sang backend:", browserErr);
+        }
+      }
+
+      if (browserParsed) {
+        parsedExam = browserParsed;
+      } else {
+        const fd = new FormData();
+        fd.append("file", f);
+        const resp = await API.parserRequest("/api/admin/exams/parse-docx", {
+          method: "POST",
+          headers: authHeaders(),
+          body: fd,
+          timeoutMs: 60000,
+        }, (s) => setBanner(s, "info"));
+        parsedExam = await resp.json();
+      }
       setBanner("", "info");
       renderParsedPreview();
     } catch (err) {
@@ -866,11 +925,11 @@
       const data = await resp.json();
       if (data.role) {
         authRole = data.role;
-        sessionStorage.setItem(ROLE_KEY, authRole);
+        updateStoredField(ROLE_KEY, authRole);
       }
       if (data.username) {
         authUser = data.username;
-        sessionStorage.setItem(USER_KEY, authUser);
+        updateStoredField(USER_KEY, authUser);
       }
       applyRoleUI();
       updateStorageBadge(data.storage);
@@ -1552,9 +1611,7 @@
     authToken = "";
     authRole = "";
     authUser = "";
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(ROLE_KEY);
-    sessionStorage.removeItem(USER_KEY);
+    clearStoredAuth();
     resetSessionState();
     els.viewDashboard.classList.add("hidden");
     els.viewLogin.classList.remove("hidden");
@@ -2701,6 +2758,14 @@
     setLoginMode("teacher");
   }
 
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === TOKEN_KEY && !ev.newValue && authToken) {
+      authToken = ""; authRole = ""; authUser = "";
+      els.viewDashboard.classList.add("hidden");
+      els.viewLogin.classList.remove("hidden");
+      setBanner("Phiên đăng nhập đã được đăng xuất ở tab khác.", "info");
+    }
+  });
   window.addEventListener("resize", () => scheduleBalancedBars(false), { passive: true });
   window.addEventListener("orientationchange", () => setTimeout(() => scheduleBalancedBars(true), 120), { passive: true });
   if (document.fonts && document.fonts.ready) {
