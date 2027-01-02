@@ -101,6 +101,10 @@
     thOwnerCol: document.getElementById("thOwnerCol"),
     examListBody: document.getElementById("examListBody"),
     resultsPanel: document.getElementById("resultsPanel"),
+    resultsModalBody: document.getElementById("resultsModalBody"),
+    btnCloseResultsModal: document.getElementById("btnCloseResultsModal"),
+    btnCloseResultsModalBottom: document.getElementById("btnCloseResultsModalBottom"),
+    btnResultsScrollTop: document.getElementById("btnResultsScrollTop"),
     resExamTitle: document.getElementById("resExamTitle"),
     resStatsGrid: document.getElementById("resStatsGrid"),
     filterResultClass: document.getElementById("filterResultClass"),
@@ -185,6 +189,7 @@
 
   function syncBodyModalLock() {
     const modals = [
+      els.resultsPanel,
       els.subModal,
       els.passModal,
       els.examEditModal,
@@ -950,6 +955,8 @@
   function renderResultsPanel() {
     const { exam, submissions, question_stats } = activeResults;
     els.resultsPanel.classList.remove("hidden");
+    syncBodyModalLock();
+    if (els.resultsModalBody) els.resultsModalBody.scrollTop = 0;
     const tagParts = [exam.subject, exam.grade ? `Khối ${exam.grade}` : ""].filter(Boolean);
     els.resExamTitle.textContent = `Kết quả: ${tagParts.length ? "[" + tagParts.join(" · ") + "] " : ""}${exam.title} (${submissions.length} bài nộp)`;
 
@@ -1181,6 +1188,10 @@
   els.btnPublishExam.addEventListener("click", publishExam);
   els.btnRefreshExams.addEventListener("click", loadExams);
   els.btnExportXlsx.addEventListener("click", downloadExcel);
+  function closeResultsModal() {
+    if (els.resultsPanel) els.resultsPanel.classList.add("hidden");
+    syncBodyModalLock();
+  }
   function closeSubModal() {
     els.subModal.classList.add("hidden");
     syncBodyModalLock();
@@ -1207,18 +1218,31 @@
       if (els.subModalBody) els.subModalBody.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
+  if (els.btnCloseResultsModal) els.btnCloseResultsModal.addEventListener("click", closeResultsModal);
+  if (els.btnCloseResultsModalBottom) els.btnCloseResultsModalBottom.addEventListener("click", closeResultsModal);
+  if (els.btnResultsScrollTop) {
+    els.btnResultsScrollTop.addEventListener("click", () => {
+      if (els.resultsModalBody) els.resultsModalBody.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+  if (els.resultsPanel) {
+    els.resultsPanel.addEventListener("click", (ev) => {
+      if (ev.target === els.resultsPanel) closeResultsModal();
+    });
+  }
   els.subModal.addEventListener("click", (ev) => {
     if (ev.target === els.subModal) closeSubModal();
   });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
-      if (els.subModal && !els.subModal.classList.contains("hidden")) closeSubModal();
-      if (els.passModal && !els.passModal.classList.contains("hidden")) closePassModal();
-      if (els.examEditModal && !els.examEditModal.classList.contains("hidden")) closeExamEditModal();
+      if (els.subModal && !els.subModal.classList.contains("hidden")) { closeSubModal(); return; }
+      if (els.passModal && !els.passModal.classList.contains("hidden")) { closePassModal(); return; }
+      if (els.examEditModal && !els.examEditModal.classList.contains("hidden")) { closeExamEditModal(); return; }
       const akM = document.getElementById("akEditModal");
-      if (akM && !akM.classList.contains("hidden")) closeAkEditModal();
+      if (akM && !akM.classList.contains("hidden")) { closeAkEditModal(); return; }
       const asM = document.getElementById("assignExamModal");
-      if (asM && !asM.classList.contains("hidden")) closeAssignExamModal();
+      if (asM && !asM.classList.contains("hidden")) { closeAssignExamModal(); return; }
+      if (els.resultsPanel && !els.resultsPanel.classList.contains("hidden")) { closeResultsModal(); return; }
     }
   });
 

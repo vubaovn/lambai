@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d55" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d56" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
@@ -396,71 +396,8 @@
           </div>
         </div>
 
-        <div id="resultsPanel" class="hidden">
-          <div class="vb-card no-print">
-            <div class="lb-between" style="margin-bottom:8px;">
-              <h3 id="resExamTitle" style="margin:0;">Kết quả học sinh</h3>
-              <div class="lb-row">
-                <button id="btnExportXlsx" class="lb-btn lb-btn-primary lb-btn-sm" type="button">Xuất bảng điểm Excel</button>
-                <button id="btnPrintAll" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Xuất phiếu kết quả cả lớp (PDF)</button>
-              </div>
-            </div>
-
-            <div id="resStatsGrid" class="lb-grid-4 lb-res-stats"></div>
-
-            <div class="lb-row lb-res-toolbar">
-              <select id="filterResultClass" class="lb-select lb-select-compact" title="Lọc bài nộp theo lớp">
-                <option value="">Tất cả lớp</option>
-              </select>
-              <select id="sortResultBy" class="lb-select lb-select-compact" title="Sắp xếp bảng điểm">
-                <option value="time_desc">Mới nộp nhất</option>
-                <option value="score_desc">Điểm cao → thấp</option>
-                <option value="score_asc">Điểm thấp → cao</option>
-                <option value="name_asc">Tên A → Z</option>
-                <option value="class_asc">Lớp A → Z</option>
-              </select>
-              <span id="resFilterInfo" class="lb-res-filter-info"></span>
-            </div>
-
-            <div class="lb-table-wrap" style="margin-bottom:16px;">
-              <table class="lb-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Họ và tên</th>
-                    <th>Lớp</th>
-                    <th>SBD</th>
-                    <th>Tổng điểm</th>
-                    <th>P.I / P.II / P.III</th>
-                    <th>Bắt đầu</th>
-                    <th>Kết thúc</th>
-                    <th>Tổng thời gian</th>
-                    <th>Chi tiết</th>
-                  </tr>
-                </thead>
-                <tbody id="submissionsBody"></tbody>
-              </table>
-            </div>
-
-            <h3>Thống kê tỷ lệ đúng/sai theo từng câu</h3>
-            <div class="lb-table-wrap">
-              <table class="lb-table">
-                <thead>
-                  <tr>
-                    <th>Câu</th>
-                    <th>Số HS đúng</th>
-                    <th>Số HS sai</th>
-                    <th>Tỷ lệ đúng</th>
-                  </tr>
-                </thead>
-                <tbody id="qStatsBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Khu vực in phiếu kết quả PDF cả lớp / từng em -->
-          <div id="printSheetsContainer"></div>
-        </div>
+        <!-- Khu vực in phiếu kết quả PDF cả lớp / từng em -->
+        <div id="printSheetsContainer"></div>
       </div>
 
       <!-- TAB 3: Quản trị tối cao (chỉ hiện với Super Admin) -->
@@ -569,8 +506,78 @@
       </div>
     </section>
 
+    <!-- Modal Xem Kết Quả & Thống Kê -->
+    <div id="resultsPanel" class="lb-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="resExamTitle">
+      <div class="lb-modal">
+        <div class="lb-modal-head no-print">
+          <h3 id="resExamTitle" class="lb-modal-title">Kết quả học sinh</h3>
+          <div class="lb-row lb-modal-actions">
+            <button id="btnExportXlsx" class="lb-btn lb-btn-primary lb-btn-sm" type="button">Xuất bảng điểm Excel</button>
+            <button id="btnPrintAll" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Xuất phiếu kết quả cả lớp (PDF)</button>
+            <button id="btnCloseResultsModal" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+          </div>
+        </div>
+        <div id="resultsModalBody" class="lb-modal-body">
+          <div id="resStatsGrid" class="lb-grid-4 lb-res-stats"></div>
+
+          <div class="lb-row lb-res-toolbar">
+            <select id="filterResultClass" class="lb-select lb-select-compact" title="Lọc bài nộp theo lớp">
+              <option value="">Tất cả lớp</option>
+            </select>
+            <select id="sortResultBy" class="lb-select lb-select-compact" title="Sắp xếp bảng điểm">
+              <option value="time_desc">Mới nộp nhất</option>
+              <option value="score_desc">Điểm cao → thấp</option>
+              <option value="score_asc">Điểm thấp → cao</option>
+              <option value="name_asc">Tên A → Z</option>
+              <option value="class_asc">Lớp A → Z</option>
+            </select>
+            <span id="resFilterInfo" class="lb-res-filter-info"></span>
+          </div>
+
+          <div class="lb-table-wrap" style="margin-bottom:16px;">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Họ và tên</th>
+                  <th>Lớp</th>
+                  <th>SBD</th>
+                  <th>Tổng điểm</th>
+                  <th>P.I / P.II / P.III</th>
+                  <th>Bắt đầu</th>
+                  <th>Kết thúc</th>
+                  <th>Tổng thời gian</th>
+                  <th>Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody id="submissionsBody"></tbody>
+            </table>
+          </div>
+
+          <h3 style="margin:0 0 8px;">Thống kê tỷ lệ đúng/sai theo từng câu <span class="lb-hint" style="font-weight:500;font-size:12.5px;">(Tính theo thứ tự câu của đề gốc — chính xác cả khi bật Đảo câu)</span></h3>
+          <div class="lb-table-wrap">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th>Câu</th>
+                  <th>Số HS đúng</th>
+                  <th>Số HS sai</th>
+                  <th>Tỷ lệ đúng</th>
+                </tr>
+              </thead>
+              <tbody id="qStatsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="lb-modal-footer no-print">
+          <button id="btnResultsScrollTop" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-arrow-up"></i> Lên đầu trang</button>
+          <button id="btnCloseResultsModalBottom" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Modal xem bài từng học sinh & Xem đề & Lời giải -->
-    <div id="subModal" class="lb-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="subModalTitle">
+    <div id="subModal" class="lb-modal-backdrop hidden no-print" style="z-index:1120;" role="dialog" aria-modal="true" aria-labelledby="subModalTitle">
       <div class="lb-modal" id="subModalPanel">
         <div class="lb-modal-head no-print">
           <h3 id="subModalTitle" class="lb-modal-title">Chi tiết bài làm</h3>
@@ -785,14 +792,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d55"></script>
-  <script src="admin.js?v=v10b1d55"></script>
+  <script src="api.js?v=v10b1d56"></script>
+  <script src="admin.js?v=v10b1d56"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d55",
+      ADMIN_VBD: "v1.0-b1-d56",
       HOLD_MS: 5000
     };
   </script>
