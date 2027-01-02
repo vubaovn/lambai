@@ -223,6 +223,16 @@ async function ensureSchema(db) {
   for (const sql of alters) {
     try { await db.prepare(sql).run(); } catch (_) {}
   }
+  const indexes = [
+    "CREATE INDEX IF NOT EXISTS idx_sub_exam ON submissions(exam_code, submitted_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_sub_exam_sbd ON submissions(exam_code, LOWER(TRIM(student_sbd)))",
+    "CREATE INDEX IF NOT EXISTS idx_sub_exam_name_class ON submissions(exam_code, LOWER(TRIM(student_name)), LOWER(TRIM(student_class)))",
+    "CREATE INDEX IF NOT EXISTS idx_exams_owner_created ON exams(owner_id, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_exams_subject ON exams(LOWER(TRIM(subject)))"
+  ];
+  for (const sql of indexes) {
+    try { await db.prepare(sql).run(); } catch (_) {}
+  }
 
   // Sync canonical 1..12 subject order ONCE (adds Âm nhạc & orders 12 core subjects even on upgraded D1)
   try {

@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d75");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d76");
   API.initEcoNav();
 
   const els = {

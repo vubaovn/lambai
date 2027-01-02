@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d75");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d76");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -616,36 +616,16 @@
         }
       }
 
-      // Ưu tiên phân tích trực tiếp trên trình duyệt bằng lõi CDN VBExamParser + VBOmmlHtml (tức thì < 1s, đồng bộ chuẩn TRONDE)
-      let browserParsed = null;
-      if (window.VBExamParser && window.VBOmmlHtml && typeof window.JSZip !== "undefined") {
-        try {
-          const ast = await window.VBExamParser.parseDocx(workBuf, { flattenNumbering: true });
-          const payload = await window.VBOmmlHtml.examAstToLambaiPayload(ast, f.name);
-          if (payload && payload.counts && payload.counts.total > 0) {
-            browserParsed = payload;
-          }
-        } catch (browserErr) {
-          console.warn("VBExamParser fallback sang backend:", browserErr);
-        }
+      // Phân tích 100% trực tiếp trên trình duyệt bằng lõi CDN VBExamParser + VBOmmlHtml (tức thì < 1s, không cần Render backend)
+      if (!window.VBExamParser || !window.VBOmmlHtml || typeof window.JSZip === "undefined") {
+        throw new Error("Chưa tải được bộ đọc đề Word từ CDN. Vui lòng nhấn Ctrl + F5 để tải lại trang và thử lại.");
       }
-
-      if (browserParsed) {
-        parsedExam = browserParsed;
-      } else {
-        const fd = new FormData();
-        const uploadFile = (workBuf !== ab)
-          ? new File([workBuf], f.name, { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
-          : f;
-        fd.append("file", uploadFile);
-        const resp = await API.parserRequest("/api/admin/exams/parse-docx", {
-          method: "POST",
-          headers: authHeaders(),
-          body: fd,
-          timeoutMs: 60000,
-        }, (s) => setBanner(s, "info"));
-        parsedExam = await resp.json();
+      const ast = await window.VBExamParser.parseDocx(workBuf, { flattenNumbering: true });
+      const payload = await window.VBOmmlHtml.examAstToLambaiPayload(ast, f.name);
+      if (!payload || !payload.counts || payload.counts.total === 0) {
+        throw new Error("Không tìm thấy câu hỏi hợp lệ trong tệp Word (.docx). Vui lòng kiểm tra cấu trúc đề (Câu 1., A. B. C. D., PHẦN I/II/III).");
       }
+      parsedExam = payload;
       setBanner("", "info");
       renderParsedPreview();
       if (mtConvSummary && mtConvSummary.converted > 0 && els.parsedMtWarn) {
