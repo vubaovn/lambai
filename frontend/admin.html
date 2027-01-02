@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d60" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d61" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
@@ -573,21 +573,24 @@
           </div>
         </div>
         <div id="statsModalBody" class="lb-modal-body">
-          <div id="resStatsGrid" class="lb-grid-4 lb-res-stats"></div>
-          <h3 style="margin:6px 0 8px;">Thống kê tỷ lệ đúng/sai theo từng câu <span class="lb-hint" style="font-weight:500;font-size:12.5px;">(Tính theo thứ tự câu của đề gốc — chính xác cả khi bật Đảo câu)</span></h3>
-          <div class="lb-table-wrap">
-            <table class="lb-table">
-              <thead>
-                <tr>
-                  <th>Câu</th>
-                  <th>Số HS đúng</th>
-                  <th>Số HS sai</th>
-                  <th>Tỷ lệ đúng</th>
-                </tr>
-              </thead>
-              <tbody id="qStatsBody"></tbody>
-            </table>
+          <div id="statsOverviewPane">
+            <div id="resStatsGrid" class="lb-grid-4 lb-res-stats"></div>
+            <h3 style="margin:6px 0 8px;">Thống kê tỷ lệ đúng/sai theo từng câu <span class="lb-hint" style="font-weight:500;font-size:12.5px;">(Tính theo đề gốc — bấm vào từng câu để xem chi tiết)</span></h3>
+            <div class="lb-table-wrap">
+              <table class="lb-table">
+                <thead>
+                  <tr>
+                    <th>Câu</th>
+                    <th>Số HS đúng</th>
+                    <th>Số HS sai</th>
+                    <th>Tỷ lệ đúng</th>
+                  </tr>
+                </thead>
+                <tbody id="qStatsBody"></tbody>
+              </table>
+            </div>
           </div>
+          <div id="statsQuestionPane" class="hidden"></div>
         </div>
         <div class="lb-modal-footer no-print">
           <button id="btnStatsScrollTop" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-arrow-up"></i> Lên đầu trang</button>
@@ -869,14 +872,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d60"></script>
-  <script src="admin.js?v=v10b1d60"></script>
+  <script src="api.js?v=v10b1d61"></script>
+  <script src="admin.js?v=v10b1d61"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d60",
+      ADMIN_VBD: "v1.0-b1-d61",
       HOLD_MS: 5000
     };
   </script>

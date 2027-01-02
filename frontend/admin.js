@@ -21,6 +21,8 @@
   let editingExamCode = "";
   let cachedTeachers = [];
   let editingTeacherUsername = "";
+  let statsScrollTopSaved = 0;
+  let activeStatsRows = [];
 
   const els = {
     banner: document.getElementById("adminBanner"),
@@ -125,6 +127,8 @@
     statsModal: document.getElementById("statsModal"),
     statsModalTitle: document.getElementById("statsModalTitle"),
     statsModalBody: document.getElementById("statsModalBody"),
+    statsOverviewPane: document.getElementById("statsOverviewPane"),
+    statsQuestionPane: document.getElementById("statsQuestionPane"),
     filterStatsClass: document.getElementById("filterStatsClass"),
     btnCloseStatsModal: document.getElementById("btnCloseStatsModal"),
     btnCloseStatsModalBottom: document.getElementById("btnCloseStatsModalBottom"),
@@ -959,7 +963,8 @@
         const t80 = maxS * 0.8;
         const c50 = scores.filter((v) => v >= t50).length;
         const c80 = scores.filter((v) => v >= t80).length;
-        const lbl50 = maxS === 10 ? "ĐẠT ≥5 / ≥8" : `ĐẠT ≥${t50} / ≥${t80}`;
+        const fmtPt = (n) => Number(Number(n).toFixed(2));
+        const lbl50 = maxS === 10 ? "ĐẠT ≥5 / ≥8" : `ĐẠT ≥${fmtPt(t50)} / ≥${fmtPt(t80)}`;
         els.resStatsGrid.innerHTML =
           `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐIỂM TRUNG BÌNH</div><div class="lb-stat-val" style="color:var(--lb-primary);">${avg}</div></div>` +
           `<div class="lb-stat-box"><div class="lb-stat-lbl">CAO NHẤT</div><div class="lb-stat-val" style="color:var(--lb-ok);">${hi}</div></div>` +
@@ -1057,7 +1062,8 @@
         const t80 = maxS * 0.8;
         const c50 = scores.filter((v) => v >= t50).length;
         const c80 = scores.filter((v) => v >= t80).length;
-        const lbl50 = maxS === 10 ? "ĐẠT ≥5 / ≥8" : `ĐẠT ≥${t50} / ≥${t80}`;
+        const fmtPt = (n) => Number(Number(n).toFixed(2));
+        const lbl50 = maxS === 10 ? "ĐẠT ≥5 / ≥8" : `ĐẠT ≥${fmtPt(t50)} / ≥${fmtPt(t80)}`;
         els.resStatsGrid.innerHTML =
           `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐIỂM TRUNG BÌNH</div><div class="lb-stat-val" style="color:var(--lb-primary);">${avg}</div></div>` +
           `<div class="lb-stat-box"><div class="lb-stat-lbl">CAO NHẤT</div><div class="lb-stat-val" style="color:var(--lb-ok);">${hi}</div></div>` +
@@ -1087,11 +1093,14 @@
       });
     }
 
+    activeStatsRows = statsRows;
+    if (els.statsOverviewPane) els.statsOverviewPane.classList.remove("hidden");
+    if (els.statsQuestionPane) { els.statsQuestionPane.classList.add("hidden"); els.statsQuestionPane.innerHTML = ""; }
     if (els.qStatsBody) {
       els.qStatsBody.innerHTML = statsRows.map((st) => {
         const cls = st.accuracy_pct >= 70 ? "lb-badge-ok" : st.accuracy_pct >= 40 ? "lb-badge-warn" : "lb-badge-err";
-        return `<tr>` +
-          `<td><strong>Phần ${st.part} — Câu ${st.number}</strong></td>` +
+        return `<tr data-stat-qid="${escapeHtml(st.id)}" style="cursor:pointer;" title="Bấm để xem nội dung Phần ${st.part} — Câu ${st.number}">` +
+          `<td><button type="button" data-stat-qid="${escapeHtml(st.id)}" style="background:none;border:none;padding:0;font:inherit;font-weight:700;color:var(--lb-primary);cursor:pointer;text-decoration:underline;text-underline-offset:2px;">Phần ${st.part} — Câu ${st.number}</button></td>` +
           `<td>${st.correct_count}</td>` +
           `<td>${st.wrong_count}</td>` +
           `<td><span class="lb-badge ${cls}">${st.accuracy_pct}%</span></td>` +
@@ -1112,6 +1121,118 @@
     }
     populateClassFilterSelect(els.filterStatsClass, submissions);
     renderStatsContent();
+  }
+
+  function backToStatsOverview() {
+    if (els.statsQuestionPane) { els.statsQuestionPane.classList.add("hidden"); els.statsQuestionPane.innerHTML = ""; }
+    if (els.statsOverviewPane) els.statsOverviewPane.classList.remove("hidden");
+    if (els.statsModalBody) els.statsModalBody.scrollTop = statsScrollTopSaved || 0;
+  }
+
+  function openStatsQuestionDetail(qid, preserveSavedScroll) {
+    if (!activeResults || !els.statsQuestionPane || !els.statsOverviewPane) return;
+    const { exam, submissions: allSubs } = activeResults;
+    const qs = exam.questions || [];
+    const q = qs.find((item) => item.id === qid);
+    if (!q) return;
+    if (!preserveSavedScroll && els.statsModalBody && !els.statsOverviewPane.classList.contains("hidden")) {
+      statsScrollTopSaved = els.statsModalBody.scrollTop || 0;
+    }
+
+    const clsVal = els.filterStatsClass ? els.filterStatsClass.value : "";
+    const filtered = (allSubs || []).filter((s) => {
+      if (!clsVal) return true;
+      const sc = String(s.student_class || "").trim();
+      if (clsVal === "__none__") return !sc;
+      return sc.toLowerCase() === clsVal.toLowerCase();
+    });
+    const idx = activeStatsRows.findIndex((r) => r.id === qid);
+    const st = idx >= 0 ? activeStatsRows[idx] : { correct_count: 0, wrong_count: 0, accuracy_pct: 0 };
+    const prevId = idx > 0 ? activeStatsRows[idx - 1].id : "";
+    const nextId = idx >= 0 && idx < activeStatsRows.length - 1 ? activeStatsRows[idx + 1].id : "";
+
+    const ak = exam.answer_key || {};
+    const sols = exam.solutions || {};
+    let keyTxt = "";
+    if (q.part === 1) keyTxt = (ak.part1 && ak.part1[q.id]) || "—";
+    else if (q.part === 2) {
+      const m = (ak.part2 && ak.part2[q.id]) || {};
+      keyTxt = ["a", "b", "c", "d"].map((k) => `${k}:${m[k] === true ? "Đ" : m[k] === false ? "S" : "—"}`).join(", ");
+    } else keyTxt = (ak.part3 && ak.part3[q.id]) || "—";
+
+    const accCls = st.accuracy_pct >= 70 ? "lb-badge-ok" : st.accuracy_pct >= 40 ? "lb-badge-warn" : "lb-badge-err";
+    let html = `<div class="lb-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">` +
+      `<div class="lb-row">` +
+      `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-stats-back="1"><i class="fas fa-arrow-left"></i> Quay lại bảng thống kê</button>` +
+      (prevId ? `<button type="button" class="lb-btn lb-btn-sm" data-stat-nav="${escapeHtml(prevId)}">← Câu trước</button>` : "") +
+      (nextId ? `<button type="button" class="lb-btn lb-btn-sm" data-stat-nav="${escapeHtml(nextId)}">Câu sau →</button>` : "") +
+      `</div>` +
+      `<div class="lb-row" style="font-size:13px;">` +
+      `<span>Đúng: <strong style="color:var(--lb-ok);">${st.correct_count}</strong> · Sai: <strong style="color:var(--lb-err);">${st.wrong_count}</strong></span>` +
+      `<span class="lb-badge ${accCls}">${st.accuracy_pct}% đúng</span>` +
+      `</div></div>`;
+
+    html += `<article class="lb-q-item">`;
+    html += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span><span class="lb-badge lb-badge-ok">Đáp án: ${escapeHtml(String(keyTxt))}</span></div>`;
+    html += `<div class="lb-q-stem">${q.stem_html}</div>`;
+
+    if (q.part === 1 && q.options) {
+      const corr = String((ak.part1 && ak.part1[q.id]) || "").trim().toUpperCase();
+      const counts = { A: 0, B: 0, C: 0, D: 0, "": 0 };
+      for (const s of filtered) {
+        const d = s.grading && s.grading.details && s.grading.details[q.id];
+        const ch = d && d.chosen ? String(d.chosen).trim().toUpperCase() : "";
+        if (counts[ch] !== undefined) counts[ch] += 1;
+        else counts[""] += 1;
+      }
+      html += `<div class="lb-opts-p1">`;
+      ["A", "B", "C", "D"].forEach((letter) => {
+        if (q.options[letter] !== undefined) {
+          const isCorr = letter === corr;
+          const cnt = counts[letter] || 0;
+          html += `<div class="lb-opt-btn${isCorr ? " correct" : ""}" style="cursor:default;justify-content:space-between;align-items:center;">` +
+            `<div style="display:flex;gap:6px;align-items:baseline;"><span class="lb-opt-tag">${letter}.</span><span>${q.options[letter]}</span></div>` +
+            `<span class="lb-badge ${isCorr ? "lb-badge-ok" : ""}" style="flex-shrink:0;margin-left:8px;">${cnt} HS</span>` +
+            `</div>`;
+        }
+      });
+      html += `</div>`;
+      if (counts[""] > 0) {
+        html += `<div style="margin-top:6px;font-size:12.5px;color:var(--lb-muted);">Bỏ trống: <strong>${counts[""]} HS</strong></div>`;
+      }
+    } else if (q.part === 2 && q.options) {
+      const m = (ak.part2 && ak.part2[q.id]) || {};
+      ["a", "b", "c", "d"].forEach((letter) => {
+        if (q.options[letter] !== undefined) {
+          const val = m[letter];
+          let okCnt = 0;
+          for (const s of filtered) {
+            const it = s.grading && s.grading.details && s.grading.details[q.id] && s.grading.details[q.id].items && s.grading.details[q.id].items[letter];
+            if (it && it.is_correct) okCnt += 1;
+          }
+          const b = val === true
+            ? `<span class="lb-badge lb-badge-ok">Đúng (${okCnt}/${filtered.length} HS)</span>`
+            : val === false
+              ? `<span class="lb-badge lb-badge-err">Sai (${okCnt}/${filtered.length} HS)</span>`
+              : `<span class="lb-badge">—</span>`;
+          html += `<div class="lb-tf-row"><div><strong>${letter})</strong> ${q.options[letter]}</div><div>${b}</div></div>`;
+        }
+      });
+    } else if (q.part === 3) {
+      const corr3 = (ak.part3 && ak.part3[q.id]) || "—";
+      html += `<div style="margin-top:6px;font-size:13.5px;">Đáp án trả lời ngắn: <strong style="color:var(--lb-ok);">${escapeHtml(String(corr3))}</strong></div>`;
+    }
+
+    if (sols[q.id]) {
+      html += `<details open class="lb-sol-box"><summary class="lb-sol-summary">Lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
+    }
+    html += `</article>`;
+
+    els.statsQuestionPane.innerHTML = html;
+    els.statsOverviewPane.classList.add("hidden");
+    els.statsQuestionPane.classList.remove("hidden");
+    if (API && API.renderMathIn) API.renderMathIn(els.statsQuestionPane);
+    if (els.statsModalBody) els.statsModalBody.scrollTop = 0;
   }
 
   function buildStudentSheetHtml(exam, sub) {
@@ -1450,7 +1571,13 @@
   }
   if (els.statsModal) {
     els.statsModal.addEventListener("click", (ev) => {
-      if (ev.target === els.statsModal) closeStatsModal();
+      if (ev.target === els.statsModal) { closeStatsModal(); return; }
+      const backBtn = ev.target.closest("[data-stats-back]");
+      if (backBtn) { backToStatsOverview(); return; }
+      const navBtn = ev.target.closest("[data-stat-nav]");
+      if (navBtn) { openStatsQuestionDetail(navBtn.dataset.statNav, true); return; }
+      const qEl = ev.target.closest("[data-stat-qid]");
+      if (qEl) { openStatsQuestionDetail(qEl.dataset.statQid, false); return; }
     });
   }
   if (els.filterStatsClass) {
@@ -1477,7 +1604,10 @@
       if (akM && !akM.classList.contains("hidden")) { closeAkEditModal(); return; }
       const asM = document.getElementById("assignExamModal");
       if (asM && !asM.classList.contains("hidden")) { closeAssignExamModal(); return; }
-      if (els.statsModal && !els.statsModal.classList.contains("hidden")) { closeStatsModal(); return; }
+      if (els.statsModal && !els.statsModal.classList.contains("hidden")) {
+        if (els.statsQuestionPane && !els.statsQuestionPane.classList.contains("hidden")) { backToStatsOverview(); return; }
+        closeStatsModal(); return;
+      }
       if (els.resultsPanel && !els.resultsPanel.classList.contains("hidden")) { closeResultsModal(); return; }
     }
   });
