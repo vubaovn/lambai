@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d49");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d65");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -206,14 +206,48 @@
     return Object.assign({ Authorization: `Bearer ${authToken}` }, extra || {});
   }
 
+  let _balTimer = 0;
+  let _balRaf = 0;
+  function refreshBalancedBars() {
+    const bars = document.querySelectorAll(".lb-balanced-bar");
+    if (!bars.length) return;
+    const isMobile = (window.innerWidth || document.documentElement.clientWidth || 0) <= 768;
+    const hasEngine = !!(window.VBLayoutEngine && typeof window.VBLayoutEngine.fitBalancedWrap === "function");
+    bars.forEach((bar) => {
+      if (!isMobile || !hasEngine) {
+        bar.removeAttribute("data-vb-single-row");
+        bar.style.removeProperty("--vb-scale");
+        Array.from(bar.children).forEach((ch) => {
+          ch.style.flex = "";
+          ch.style.width = "";
+          ch.style.whiteSpace = "";
+        });
+        return;
+      }
+      if (bar.offsetParent === null) return;
+      window.VBLayoutEngine.fitBalancedWrap(bar);
+    });
+  }
+  function scheduleBalancedBars(immediate) {
+    clearTimeout(_balTimer);
+    _balTimer = setTimeout(() => {
+      if (_balRaf) cancelAnimationFrame(_balRaf);
+      _balRaf = requestAnimationFrame(() => {
+        _balRaf = 0;
+        refreshBalancedBars();
+      });
+    }, immediate ? 0 : 120);
+  }
+
   function applyRoleUI() {
     const isSuper = authRole === "super";
     els.tabBtnSuper.classList.toggle("hidden", !isSuper);
     if (els.btnChangePass) els.btnChangePass.classList.toggle("hidden", isSuper);
-    if (els.storageBadge) els.storageBadge.classList.toggle("hidden", !isSuper);
+    if (els.storageBadge) els.storageBadge.classList.toggle("hidden", !isSuper || !els.storageBadge.textContent.trim());
     if (els.thOwnerCol) els.thOwnerCol.classList.toggle("hidden", !isSuper);
     if (els.filterExamOwner) els.filterExamOwner.classList.toggle("hidden", !isSuper);
     els.userRoleBadge.textContent = isSuper ? "Quản trị tối cao" : `Giáo viên: ${authUser || ""}`;
+    scheduleBalancedBars(true);
   }
 
   function syncBodyModalLock() {
@@ -345,6 +379,7 @@
     els.tabBtnSuper.classList.toggle("lb-btn-primary", name === "super");
     if (name === "manage") loadExams();
     if (name === "super") loadSuperPanel();
+    scheduleBalancedBars(true);
   }
 
   function setLoginMode(mode) {
@@ -389,6 +424,7 @@
       if (data.subject) teacherDefaultSubject = data.subject;
       els.viewLogin.classList.add("hidden");
       els.viewDashboard.classList.remove("hidden");
+      scheduleBalancedBars(true);
       loadSubjects();
     } catch (err) {
       setBanner(err.message, "err");
@@ -2586,9 +2622,16 @@
     applyRoleUI();
     els.viewLogin.classList.add("hidden");
     els.viewDashboard.classList.remove("hidden");
+    scheduleBalancedBars(true);
     loadSubjects();
   } else {
     setLoginMode("teacher");
+  }
+
+  window.addEventListener("resize", () => scheduleBalancedBars(false), { passive: true });
+  window.addEventListener("orientationchange", () => setTimeout(() => scheduleBalancedBars(true), 120), { passive: true });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => scheduleBalancedBars(true));
   }
 
   let akEditState = null;

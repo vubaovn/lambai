@@ -1251,6 +1251,14 @@ main#top .vb-card h3 {
   box-shadow: 0 3px 10px rgba(185, 28, 28, 0.45);
 }
 
+.lb-step-desc {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--lb-muted);
+  text-align: justify;
+  text-justify: inter-word;
+}
 .lb-eq-tip {
   background: #fffbeb;
   border: 1px solid #f59e0b;
@@ -1259,8 +1267,10 @@ main#top .vb-card h3 {
   padding: 9px 12px;
   margin: 0 0 12px;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: #78350f;
+  text-align: justify;
+  text-justify: inter-word;
 }
 .lb-eq-tip strong { color: #92400e; }
 .lb-eq-tip-link {
@@ -1283,4 +1293,48 @@ main#top .vb-card h3 {
 html.lb-exam-active,
 body.lb-exam-active {
   overscroll-behavior-y: contain;
+}
+
+/* Sắp xếp nút tự động hàng/cột/co-giãn theo cơ chế CDN VBLayoutEngine.fitBalancedWrap trên di động */
+@media (max-width: 768px) {
+  .lb-dash-nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .lb-balanced-bar {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: calc(6px * var(--vb-scale, 1));
+  }
+  .lb-balanced-bar[data-vb-single-row="1"] {
+    flex-wrap: nowrap;
+  }
+  .lb-balanced-bar > .lb-btn,
+  .lb-balanced-bar > .lb-badge {
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+    padding: calc(7px * var(--vb-scale, 1)) calc(8px * var(--vb-scale, 1));
+    font-size: calc(12.5px * var(--vb-scale, 1));
+    gap: calc(5px * var(--vb-scale, 1));
+  }
+  .lb-balanced-bar > .lb-btn-sm {
+    padding: calc(6px * var(--vb-scale, 1)) calc(8px * var(--vb-scale, 1));
+    font-size: calc(12px * var(--vb-scale, 1));
+  }
+  .lb-balanced-bar > .lb-badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+  }
+  .lb-balanced-bar > .lb-btn-danger-solid {
+    margin-left: 0;
+  }
+  .lb-eq-tip-link {
+    margin-left: 0;
+    margin-top: 6px;
+  }
 }

@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d64" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d65" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
@@ -166,13 +166,13 @@
     <!-- Bảng điều khiển chính -->
     <section id="viewDashboard" class="hidden">
       <div class="vb-card no-print">
-        <div class="lb-between">
-          <div class="lb-row">
+        <div class="lb-between lb-dash-nav">
+          <div class="lb-row lb-balanced-bar" data-vb-balanced="1">
             <button id="tabBtnUpload" class="lb-btn lb-btn-primary" type="button">1. Tải đề Word &amp; Tạo link</button>
             <button id="tabBtnManage" class="lb-btn" type="button">2. Quản lý đề &amp; Kết quả</button>
             <button id="tabBtnSuper" class="lb-btn hidden" type="button">3. Quản trị tối cao</button>
           </div>
-          <div class="lb-row">
+          <div class="lb-row lb-balanced-bar" data-vb-balanced="1">
             <span id="userRoleBadge" class="lb-badge lb-badge-ok"></span>
             <span id="storageBadge" class="lb-badge lb-badge-ok hidden"></span>
             <button id="btnChangePass" class="lb-btn lb-btn-sm hidden" type="button"><i class="fas fa-key"></i> Đổi MK</button>
@@ -185,9 +185,9 @@
       <div id="tabUpload" class="no-print">
         <div class="vb-card">
           <h3>Bước 1: Chọn tệp đề thi Word (.docx)</h3>
-          <p style="margin-top:0;font-size:13px;color:var(--lb-muted);">Hệ thống tự động tách Phần I (Trắc nghiệm), Phần II (Đúng/Sai), Phần III (Trả lời ngắn), tự nhận đáp án và tự ẩn lời giải khi học sinh làm bài.</p>
+          <p class="lb-step-desc">Hệ thống tự động tách Phần I (Trắc nghiệm), Phần II (Đúng/Sai), Phần III (Trả lời ngắn), tự nhận đáp án và tự ẩn lời giải khi học sinh làm bài.</p>
           <div class="lb-eq-tip">
-            <strong>Mẹo hiển thị công thức đẹp nhất:</strong> Đề dùng <strong>Word Equation (EQ)</strong> sẽ hiển thị <strong>sắc nét, thẳng hàng, tải cực nhanh trên điện thoại</strong> và tránh lỗi mất công thức hơn hẳn <strong>MathType</strong>. Nếu đề gốc đang soạn bằng MathType, thầy cô nên chuyển nhanh sang Equation trong vài giây (miễn phí, giữ nguyên định dạng) tại:
+            <strong>Mẹo hiển thị công thức đẹp nhất:</strong> Dùng <strong>Word Equation (EQ)</strong> sẽ hiển thị <strong>sắc nét, thẳng hàng, tải cực nhanh trên điện thoại</strong> và tránh lỗi mất công thức hơn hẳn <strong>MathType</strong>. Nếu đề gốc đang soạn bằng MathType, thầy cô nên chuyển nhanh sang Equation trong vài giây (miễn phí, giữ nguyên định dạng) tại:
             <a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>
           </div>
           <div class="lb-row">
@@ -410,7 +410,7 @@
         <div class="vb-card">
           <div class="lb-between" style="margin-bottom:10px;">
             <h3 style="margin:0;">Tình trạng Cơ sở dữ liệu Cloudflare D1</h3>
-            <div class="lb-row">
+            <div class="lb-row lb-balanced-bar" data-vb-balanced="1">
               <button id="btnSuperRefresh" class="lb-btn lb-btn-sm" type="button">Cập nhật số liệu</button>
               <button id="btnSuperBackup" class="lb-btn lb-btn-accent lb-btn-sm" type="button">Sao lưu toàn hệ thống (.json)</button>
             </div>
@@ -483,7 +483,7 @@
               <option value="365">Cũ hơn 365 ngày (1 năm học)</option>
             </select>
           </div>
-          <div class="lb-row">
+          <div class="lb-row lb-balanced-bar" data-vb-balanced="1">
             <button type="button" class="lb-btn lb-btn-sm" data-clean="old_submissions">Dọn bài nộp cũ (giữ đề gốc)</button>
             <button type="button" class="lb-btn lb-btn-sm" data-clean="empty_old_exams">Dọn đề nháp 0 bài nộp</button>
             <button type="button" class="lb-btn lb-btn-sm" data-clean="orphan_submissions">Dọn bài nộp mồ côi</button>
@@ -877,14 +877,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d64"></script>
-  <script src="admin.js?v=v10b1d64"></script>
+  <script src="api.js?v=v10b1d65"></script>
+  <script src="admin.js?v=v10b1d65"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d64",
+      ADMIN_VBD: "v1.0-b1-d65",
       HOLD_MS: 5000
     };
   </script>
