@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d67");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d69");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -81,6 +81,7 @@
     btnParseDocx: document.getElementById("btnParseDocx"),
     parsedBox: document.getElementById("parsedBox"),
     parsedSummary: document.getElementById("parsedSummary"),
+    uploadMtBlock: document.getElementById("uploadMtBlock"),
     parsedMtWarn: document.getElementById("parsedMtWarn"),
     cfgTitle: document.getElementById("cfgTitle"),
     cfgSubject: document.getElementById("cfgSubject"),
@@ -446,31 +447,85 @@
     }
   }
 
+  async function countMathTypeInDocxBuffer(buf) {
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+    // Tìm End of Central Directory (EOCD: 0x06054b50) của tệp ZIP (.docx)
+    const minPos = Math.max(0, u8.length - 65557);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= minPos; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return 0;
+
+    const totalEntries = dv.getUint16(eocd + 10, true);
+    let pos = dv.getUint32(eocd + 16, true);
+    const dec = new TextDecoder("utf-8");
+    let oleCount = 0;
+    let docEntry = null;
+
+    for (let k = 0; k < totalEntries && pos + 46 <= u8.length; k++) {
+      if (dv.getUint32(pos, true) !== 0x02014b50) break;
+      const method = dv.getUint16(pos + 10, true);
+      const compSize = dv.getUint32(pos + 20, true);
+      const nameLen = dv.getUint16(pos + 28, true);
+      const extraLen = dv.getUint16(pos + 30, true);
+      const commentLen = dv.getUint16(pos + 32, true);
+      const localOffset = dv.getUint32(pos + 42, true);
+      const name = dec.decode(u8.subarray(pos + 46, pos + 46 + nameLen));
+
+      if (/^word\/embeddings\/.*\.bin$/i.test(name)) oleCount += 1;
+      if (name === "word/document.xml") docEntry = { method, compSize, localOffset };
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+
+    // Ưu tiên đếm chính xác thẻ Equation.DSMT / MathType trong word/document.xml nếu trình duyệt hỗ trợ DecompressionStream
+    let xmlMtCount = 0;
+    if (docEntry && docEntry.localOffset + 30 <= u8.length && dv.getUint32(docEntry.localOffset, true) === 0x04034b50) {
+      const lNameLen = dv.getUint16(docEntry.localOffset + 26, true);
+      const lExtraLen = dv.getUint16(docEntry.localOffset + 28, true);
+      const dataStart = docEntry.localOffset + 30 + lNameLen + lExtraLen;
+      const rawSlice = u8.subarray(dataStart, dataStart + docEntry.compSize);
+      try {
+        let xmlText = "";
+        if (docEntry.method === 0) {
+          xmlText = dec.decode(rawSlice);
+        } else if (docEntry.method === 8 && typeof DecompressionStream !== "undefined") {
+          const ds = new DecompressionStream("deflate-raw");
+          const outBuf = await new Response(new Blob([rawSlice]).stream().pipeThrough(ds)).arrayBuffer();
+          xmlText = dec.decode(new Uint8Array(outBuf));
+        }
+        if (xmlText) {
+          const m = xmlText.match(/Equation\.DSMT|Equation\.3|MathType/gi);
+          if (m) xmlMtCount = m.length;
+        }
+      } catch (_) {}
+    }
+
+    return xmlMtCount > 0 ? xmlMtCount : oleCount;
+  }
+
   async function checkMathTypeWarning(file) {
     if (!els.parsedMtWarn) return;
     els.parsedMtWarn.classList.add("hidden");
     els.parsedMtWarn.innerHTML = "";
-    if (!file || typeof window.JSZip === "undefined") return;
+    if (!file) return;
     try {
-      const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
-      let mtCount = 0;
-      const docXmlFile = zip.file("word/document.xml");
-      if (docXmlFile) {
-        const xml = await docXmlFile.async("string");
-        const m = xml.match(/Equation\.DSMT|MathType/gi);
-        if (m) mtCount = m.length;
-      }
-      if (!mtCount) {
-        const oles = zip.file(/^word\/embeddings\/oleObject\d+\.bin$/i) || [];
-        mtCount = oles.length;
-      }
+      const mtCount = await countMathTypeInDocxBuffer(await file.arrayBuffer());
       if (mtCount > 0) {
         els.parsedMtWarn.innerHTML =
-          `<strong>Phát hiện ${mtCount} đối tượng MathType trong đề:</strong> Nên chuyển sang <strong>Word Equation (EQ)</strong> để công thức hiển thị sắc nét, thẳng hàng và tải nhanh nhất trên điện thoại của học sinh. ` +
+          `<strong>Phát hiện ${mtCount} công thức MathType trong đề:</strong> Nên chuyển sang <strong>Word Equation (EQ)</strong> để công thức hiển thị sắc nét, thẳng hàng và tải nhanh nhất trên điện thoại của học sinh. ` +
           `<a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>`;
         els.parsedMtWarn.classList.remove("hidden");
       }
     } catch (_) {}
+  }
+
+  function hideMtBlock() {
+    if (els.uploadMtBlock) {
+      els.uploadMtBlock.classList.add("hidden");
+      els.uploadMtBlock.innerHTML = "";
+    }
   }
 
   async function parseDocx() {
@@ -479,11 +534,29 @@
       setBanner("Vui lòng chọn tệp đề thi Word (.docx) trước.", "warn");
       return;
     }
-    setBanner("Đang đọc và phân tích đề thi...", "info");
+    hideMtBlock();
+    if (els.parsedMtWarn) {
+      els.parsedMtWarn.classList.add("hidden");
+      els.parsedMtWarn.innerHTML = "";
+    }
+    setBanner("Đang kiểm tra công thức và phân tích đề thi...", "info");
     els.btnParseDocx.disabled = true;
-    const fd = new FormData();
-    fd.append("file", f);
     try {
+      const mtCount = await countMathTypeInDocxBuffer(await f.arrayBuffer());
+      if (mtCount > 0) {
+        parsedExam = null;
+        if (els.parsedBox) els.parsedBox.classList.add("hidden");
+        setBanner("", "info");
+        if (els.uploadMtBlock) {
+          els.uploadMtBlock.innerHTML =
+            `<strong>Chưa thể tạo đề — Phát hiện ${mtCount} công thức MathType trong tệp Word:</strong> Trình duyệt web không hiển thị được công thức MathType nên học sinh sẽ bị trống đề và đáp án. Thầy cô vui lòng chuyển toàn bộ công thức sang <strong>Word Equation (EQ)</strong> trong vài giây (miễn phí, giữ nguyên bố cục đề) rồi tải lại tại đây: ` +
+            `<a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>`;
+          els.uploadMtBlock.classList.remove("hidden");
+        }
+        return;
+      }
+      const fd = new FormData();
+      fd.append("file", f);
       const resp = await API.parserRequest("/api/admin/exams/parse-docx", {
         method: "POST",
         headers: authHeaders(),
@@ -493,7 +566,6 @@
       parsedExam = await resp.json();
       setBanner("", "info");
       renderParsedPreview();
-      checkMathTypeWarning(f);
     } catch (err) {
       const rawMsg = (err && err.message) ? String(err.message) : "";
       const isRawJsErr = err instanceof ReferenceError || err instanceof TypeError || err instanceof SyntaxError || /\b(is not defined|Cannot read properties|Unexpected token|Failed to fetch)\b/i.test(rawMsg);
@@ -1491,6 +1563,7 @@
   els.tabBtnUpload.addEventListener("click", () => switchTab("upload"));
   els.tabBtnManage.addEventListener("click", () => switchTab("manage"));
   els.btnParseDocx.addEventListener("click", parseDocx);
+  if (els.inputDocx) els.inputDocx.addEventListener("change", hideMtBlock);
   els.btnPublishExam.addEventListener("click", publishExam);
   els.btnRefreshExams.addEventListener("click", loadExams);
   els.btnExportXlsx.addEventListener("click", downloadExcel);

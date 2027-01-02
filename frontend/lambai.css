@@ -1259,6 +1259,7 @@ main#top .vb-card h3 {
   text-align: justify;
   text-justify: inter-word;
 }
+#uploadMtBlock, #parsedMtWarn { text-align: justify; text-justify: inter-word; line-height: 1.55; }
 .lb-eq-tip {
   background: #fffbeb;
   border: 1px solid #f59e0b;
