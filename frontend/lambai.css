@@ -1236,4 +1236,17 @@ main#top .vb-card h3 {
   .lb-print-page { page-break-after: always; padding: 0; }
 }
 
-
+.lb-btn-danger-solid {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #991b1b !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.4px;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.35);
+  margin-left: 8px;
+}
+.lb-btn-danger-solid:hover {
+  background: #b91c1c !important;
+  border-color: #7f1d1d !important;
+  box-shadow: 0 3px 10px rgba(185, 28, 28, 0.45);
+}

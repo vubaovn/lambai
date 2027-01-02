@@ -850,7 +850,7 @@
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-edit-ak-code="${escapeHtml(ex.code)}" title="Sửa đáp án và tự động chấm lại bài đã nộp">Sửa ĐA</button>` : "") +
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` : "") +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
-        (canDelete ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-code="${escapeHtml(ex.code)}">Xóa</button>` : "") +
+        (canDelete ? `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-del-code="${escapeHtml(ex.code)}" title="Cảnh báo: Xóa vĩnh viễn đề thi và toàn bộ dữ liệu liên quan"><i class="fas fa-exclamation-triangle"></i> XÓA</button>` : "") +
         `</div></td></tr>`;
     }).join("");
   }
@@ -994,7 +994,7 @@
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-inspect-sub="${escapeHtml(s.id)}">Xem bài</button>` +
         `<a class="lb-btn lb-btn-sm" style="text-decoration:none;" href="./?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}&gv=1" target="_blank" rel="noopener">Mở trang</a>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}">Copy link HS</button>` +
-        (authRole === "super" ? `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-del-sub="${escapeHtml(s.id)}" data-del-sub-name="${escapeHtml(s.student_name)}">Xóa bài</button>` : "") +
+        (authRole === "super" ? `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-del-sub="${escapeHtml(s.id)}" data-del-sub-name="${escapeHtml(s.student_name)}" title="Cảnh báo: Xóa vĩnh viễn bài làm của học sinh"><i class="fas fa-exclamation-triangle"></i> XÓA</button>` : "") +
         `</div></td>` +
         `</tr>`;
       }).join("");
@@ -1939,7 +1939,7 @@
             `<td><div class="lb-row">` +
             `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-t-edit="${escapeHtml(t.username)}" title="Đổi tên đăng nhập, mật khẩu, họ tên, môn, liên hệ...">Đổi thông tin</button>` +
             `<button type="button" class="lb-btn lb-btn-sm" data-t-toggle="${escapeHtml(t.username)}" data-active="${t.is_active ? '1' : '0'}">${t.is_active ? "Khóa" : "Mở"}</button>` +
-            `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-t-del="${escapeHtml(t.username)}">Xóa</button>` +
+            `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-t-del="${escapeHtml(t.username)}" title="Cảnh báo: Xóa tài khoản giáo viên này"><i class="fas fa-exclamation-triangle"></i> XÓA</button>` +
             `</div></td></tr>`;
         }).join("");
       }
