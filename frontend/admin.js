@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d76");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d77");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -1825,6 +1825,7 @@
     const list = getFilteredSortedSubmissions();
     if (!activeResults || !list.length) return;
     els.printSheetsContainer.innerHTML = list.map((s) => buildStudentSheetHtml(activeResults.exam, s)).join("");
+    API.renderMathIn(els.printSheetsContainer, { sync: true });
     window.print();
   });
 

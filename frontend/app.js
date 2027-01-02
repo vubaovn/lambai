@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d76");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d77");
   API.initEcoNav();
 
   const els = {
@@ -49,6 +49,10 @@
   let timerId = null;
   let remainingSec = 0;
   let lastLookupUrl = "";
+  let bubbleMapDesktop = new Map();
+  let bubbleMapMobile = new Map();
+  let answeredSet = new Set();
+  let saveDraftTimer = 0;
 
   function _friendlyErrorMsg(raw) {
     const s = String(raw || "").trim();
@@ -119,7 +123,17 @@
     }
   }
 
+  function scheduleSaveDraft() {
+    clearTimeout(saveDraftTimer);
+    saveDraftTimer = setTimeout(() => {
+      saveDraftTimer = 0;
+      saveDraft();
+    }, 250);
+  }
+
   function clearDraft(code) {
+    clearTimeout(saveDraftTimer);
+    saveDraftTimer = 0;
     try { localStorage.removeItem(draftKey(code)); } catch (_) {}
   }
 
@@ -136,20 +150,35 @@
 
   function updateProgress() {
     if (!currentExam) return;
-    let done = 0;
+    answeredSet.clear();
     const qs = currentExam.questions || [];
     for (let i = 0; i < qs.length; i++) {
       const q = qs[i];
       const ok = isQuestionAnswered(q);
-      if (ok) done += 1;
-      const b = els.bubbleGrid.querySelector(`[data-jump="${q.id}"]`);
+      if (ok) answeredSet.add(q.id);
+      const b = bubbleMapDesktop.get(q.id);
       if (b) b.classList.toggle("done", ok);
-      if (els.mobileBubbleDrawer) {
-        const mb = els.mobileBubbleDrawer.querySelector(`[data-jump="${q.id}"]`);
-        if (mb) mb.classList.toggle("done", ok);
-      }
+      const mb = bubbleMapMobile.get(q.id);
+      if (mb) mb.classList.toggle("done", ok);
     }
-    const progTxt = `${done}/${qs.length}`;
+    const progTxt = `${answeredSet.size}/${qs.length}`;
+    els.progressCount.textContent = progTxt;
+    if (els.mobileProgressCount) els.mobileProgressCount.textContent = progTxt;
+  }
+
+  function updateSingleQuestionProgress(qid) {
+    if (!currentExam) return;
+    const qs = currentExam.questions || [];
+    const q = qs.find((item) => item.id === qid);
+    if (!q) return updateProgress();
+    const ok = isQuestionAnswered(q);
+    if (ok) answeredSet.add(qid);
+    else answeredSet.delete(qid);
+    const b = bubbleMapDesktop.get(qid);
+    if (b) b.classList.toggle("done", ok);
+    const mb = bubbleMapMobile.get(qid);
+    if (mb) mb.classList.toggle("done", ok);
+    const progTxt = `${answeredSet.size}/${qs.length}`;
     els.progressCount.textContent = progTxt;
     if (els.mobileProgressCount) els.mobileProgressCount.textContent = progTxt;
   }
@@ -239,8 +268,12 @@
       bHtml += `<button type="button" class="lb-bubble" data-jump="${q.id}">P${q.part}.${dispNums[i]}</button>`;
     }
     els.bubbleGrid.innerHTML = bHtml;
+    bubbleMapDesktop = new Map();
+    els.bubbleGrid.querySelectorAll("[data-jump]").forEach((el) => bubbleMapDesktop.set(el.dataset.jump, el));
+    bubbleMapMobile = new Map();
     if (els.mobileBubbleDrawer) {
       els.mobileBubbleDrawer.innerHTML = `<div class="lb-bubble-grid">${bHtml}</div>`;
+      els.mobileBubbleDrawer.querySelectorAll("[data-jump]").forEach((el) => bubbleMapMobile.set(el.dataset.jump, el));
     }
     updateProgress();
     renderMathSafe(els.questionsContainer);
@@ -311,36 +344,65 @@
     }
 
     clearInterval(timerId);
+    saveDraft();
     els.btnSubmitExam.disabled = true;
-    setBanner("Đang nộp bài và chấm điểm...", "info");
+    if (els.btnMobileSubmitExam) els.btnMobileSubmitExam.disabled = true;
 
     const durationSec = Math.max(1, Math.round((Date.now() - startTs) / 1000));
-    try {
-      const resp = await API.apiRequest(`/api/exams/${encodeURIComponent(currentExam.code)}/submit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          student_name: els.stuName.value.trim(),
-          student_class: els.stuClass.value.trim(),
-          student_sbd: els.stuSbd.value.trim(),
-          duration_sec: durationSec,
-          answers,
-        }),
-      }, (s) => setBanner(s, "info"));
-      const data = await resp.json();
-      isExamInProgress = false;
-      clearDraft(currentExam.code);
-      setBanner("", "info");
-      renderResultView(data);
-      // Update URL so student can reload/bookmark result
-      const url = new URL(location.href);
-      url.searchParams.set("de", data.exam_code);
-      url.searchParams.set("kq", data.submission_id);
-      history.replaceState(null, "", url.toString());
-    } catch (err) {
-      els.btnSubmitExam.disabled = false;
-      setBanner(`Không thể nộp bài: ${err.message}. Bài làm vẫn được lưu an toàn trên máy, em hãy bấm Nộp bài lại.`, "err");
+    // Giãn nhịp ngẫu nhiên 0-4.5s khi tự động nộp lúc hết giờ để tránh nghìn HS dồn ghi cùng 1 giây vào D1
+    if (auto) {
+      const jitterMs = Math.floor(Math.random() * 4500);
+      setBanner("Hết giờ! Đang xếp hàng nộp bài an toàn...", "info");
+      await new Promise((r) => setTimeout(r, jitterMs));
+    } else {
+      setBanner("Đang nộp bài và chấm điểm...", "info");
     }
+
+    const payloadBody = JSON.stringify({
+      student_name: els.stuName.value.trim(),
+      student_class: els.stuClass.value.trim(),
+      student_sbd: els.stuSbd.value.trim(),
+      duration_sec: durationSec,
+      answers,
+      omit_questions: true,
+    });
+
+    const backoffMs = [0, 800, 1800, 3200];
+    let lastErr = null;
+    for (let attempt = 0; attempt < backoffMs.length; attempt++) {
+      if (attempt > 0) {
+        setBanner(`Hệ thống đang đông, tự động thử nộp lại (${attempt}/${backoffMs.length - 1})...`, "warn");
+        await new Promise((r) => setTimeout(r, backoffMs[attempt]));
+      }
+      try {
+        const resp = await API.apiRequest(`/api/exams/${encodeURIComponent(currentExam.code)}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payloadBody,
+          timeoutMs: 25000,
+        });
+        const data = await resp.json();
+        if (!data.questions && currentExam && currentExam.questions) {
+          data.questions = currentExam.questions;
+        }
+        isExamInProgress = false;
+        clearDraft(currentExam.code);
+        setBanner("", "info");
+        renderResultView(data);
+        const url = new URL(location.href);
+        url.searchParams.set("de", data.exam_code);
+        url.searchParams.set("kq", data.submission_id);
+        history.replaceState(null, "", url.toString());
+        return;
+      } catch (err) {
+        lastErr = err;
+        // Không retry các lỗi nghiệp vụ 4xx (VD: 400 thiếu tên, 403 đã đóng, 409 đã nộp 1 lần)
+        if (err && err.status >= 400 && err.status < 500 && err.status !== 429) break;
+      }
+    }
+    els.btnSubmitExam.disabled = false;
+    if (els.btnMobileSubmitExam) els.btnMobileSubmitExam.disabled = false;
+    setBanner(`Không thể nộp bài: ${(lastErr && lastErr.message) || "Mạng bận"}. Bài làm vẫn được lưu an toàn trên máy, em hãy bấm Nộp bài lại.`, "err");
   }
 
   function renderResultView(res) {
@@ -533,7 +595,7 @@
       const parent = p1Btn.parentElement;
       parent.querySelectorAll(".lb-opt-btn").forEach((b) => b.classList.toggle("selected", b === p1Btn));
       saveDraft();
-      updateProgress();
+      updateSingleQuestionProgress(qid);
       return;
     }
     const p2Btn = ev.target.closest("[data-p2-qid]");
@@ -546,16 +608,17 @@
       const parent = p2Btn.parentElement;
       parent.querySelectorAll(".lb-tf-btn").forEach((b) => b.classList.toggle("selected", b === p2Btn));
       saveDraft();
-      updateProgress();
+      updateSingleQuestionProgress(qid);
     }
   });
 
   els.questionsContainer.addEventListener("input", (ev) => {
     const inp = ev.target.closest("[data-p3-qid]");
     if (inp) {
-      answers.part3[inp.dataset.p3Qid] = inp.value;
-      saveDraft();
-      updateProgress();
+      const qid = inp.dataset.p3Qid;
+      answers.part3[qid] = inp.value;
+      scheduleSaveDraft();
+      updateSingleQuestionProgress(qid);
     }
   });
 
@@ -647,7 +710,10 @@
     }
     location.href = "./";
   }
-  els.btnPrintResult.addEventListener("click", () => window.print());
+  els.btnPrintResult.addEventListener("click", () => {
+    API.renderMathIn(els.resultDetails, { sync: true });
+    window.print();
+  });
   if (els.btnExitResultTop) els.btnExitResultTop.addEventListener("click", exitResultView);
   if (els.btnExitResultBottom) els.btnExitResultBottom.addEventListener("click", exitResultView);
   if (els.btnScrollResultTop) {

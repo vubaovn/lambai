@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d70)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d77)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d70";
+const APP_VERSION = "v1.0-b1-d77";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
@@ -20,6 +20,27 @@ function jsonResp(data, status = 200) {
 
 function errResp(detail, status = 400) {
   return jsonResp({ detail }, status);
+}
+
+function getEdgeCache() {
+  try {
+    return (typeof caches !== "undefined" && caches && caches.default) ? caches.default : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function makeExamCacheKey(request, code) {
+  const u = new URL(request.url);
+  return new Request(`${u.origin}/api/exams/${encodeURIComponent(code)}?_v=d77`, { method: "GET" });
+}
+
+async function purgeExamCache(request, code) {
+  const cache = getEdgeCache();
+  if (!cache || !code) return;
+  try {
+    await cache.delete(makeExamCacheKey(request, String(code).trim().toLowerCase()));
+  } catch (_) {}
 }
 
 function nowIso() {
@@ -162,48 +183,103 @@ function checkExamSchedule(ex, graceSec = 0) {
 
 async function ensureSchema(db) {
   if (_schemaReady) return;
-  await db.prepare(
-    `CREATE TABLE IF NOT EXISTS teachers (
-      username TEXT PRIMARY KEY,
-      full_name TEXT NOT NULL,
-      subject TEXT NOT NULL DEFAULT '',
-      pass_hash TEXT NOT NULL,
-      is_active INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL
-    )`
-  ).run();
-  await db.prepare(
-    `CREATE TABLE IF NOT EXISTS subjects (
-      slug TEXT PRIMARY KEY,
-      name TEXT NOT NULL UNIQUE,
-      sort_order INTEGER NOT NULL DEFAULT 999,
-      created_at TEXT NOT NULL
-    )`
-  ).run();
-  await db.prepare(
-    `CREATE TABLE IF NOT EXISTS app_meta (
-      k TEXT PRIMARY KEY,
-      v TEXT NOT NULL
-    )`
-  ).run();
-  await db.prepare(
-    `CREATE TABLE IF NOT EXISTS exam_attachments (
-      exam_code TEXT PRIMARY KEY,
-      filename TEXT NOT NULL,
-      mime_type TEXT NOT NULL,
-      size_bytes INTEGER NOT NULL DEFAULT 0,
-      chunk_count INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL
-    )`
-  ).run();
-  await db.prepare(
-    `CREATE TABLE IF NOT EXISTS exam_attachment_chunks (
-      exam_code TEXT NOT NULL,
-      chunk_index INTEGER NOT NULL,
-      data_b64 TEXT NOT NULL,
-      PRIMARY KEY (exam_code, chunk_index)
-    )`
-  ).run();
+  // Fast path: 1 single D1 round-trip on warm/migrated databases (cuts cold start from 24 queries -> 1 query)
+  try {
+    const ver = await db.prepare("SELECT v FROM app_meta WHERE k = 'schema_v77'").first();
+    if (ver && ver.v === "1") {
+      _schemaReady = true;
+      return;
+    }
+  } catch (_) {}
+
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS exams (
+        code TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        grade TEXT NOT NULL DEFAULT '',
+        max_attempts INTEGER NOT NULL DEFAULT 0,
+        shuffle_questions INTEGER NOT NULL DEFAULT 0,
+        open_at TEXT NOT NULL DEFAULT '',
+        close_at TEXT NOT NULL DEFAULT '',
+        owner_id TEXT NOT NULL DEFAULT 'admin',
+        shared_with_json TEXT NOT NULL DEFAULT '[]',
+        duration_min INTEGER NOT NULL DEFAULT 60,
+        result_mode TEXT NOT NULL DEFAULT 'immediate',
+        scoring_json TEXT NOT NULL,
+        exam_data_json TEXT NOT NULL,
+        answer_key_json TEXT NOT NULL,
+        solutions_json TEXT NOT NULL DEFAULT '{}',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS submissions (
+        id TEXT PRIMARY KEY,
+        exam_code TEXT NOT NULL,
+        student_name TEXT NOT NULL,
+        student_class TEXT NOT NULL DEFAULT '',
+        student_sbd TEXT NOT NULL DEFAULT '',
+        answers_json TEXT NOT NULL,
+        grading_json TEXT NOT NULL,
+        score_total REAL NOT NULL DEFAULT 0,
+        score_p1 REAL NOT NULL DEFAULT 0,
+        score_p2 REAL NOT NULL DEFAULT 0,
+        score_p3 REAL NOT NULL DEFAULT 0,
+        duration_sec INTEGER NOT NULL DEFAULT 0,
+        submitted_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS teachers (
+        username TEXT PRIMARY KEY,
+        full_name TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        pass_hash TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        last_login_at TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT ''
+      )`
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS subjects (
+        slug TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        sort_order INTEGER NOT NULL DEFAULT 999,
+        created_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS app_meta (
+        k TEXT PRIMARY KEY,
+        v TEXT NOT NULL
+      )`
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS exam_attachments (
+        exam_code TEXT PRIMARY KEY,
+        filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        chunk_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS exam_attachment_chunks (
+        exam_code TEXT NOT NULL,
+        chunk_index INTEGER NOT NULL,
+        data_b64 TEXT NOT NULL,
+        PRIMARY KEY (exam_code, chunk_index)
+      )`
+    ),
+  ]);
 
   const alters = [
     "ALTER TABLE subjects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 999",
@@ -223,18 +299,18 @@ async function ensureSchema(db) {
   for (const sql of alters) {
     try { await db.prepare(sql).run(); } catch (_) {}
   }
-  const indexes = [
-    "CREATE INDEX IF NOT EXISTS idx_sub_exam ON submissions(exam_code, submitted_at DESC)",
-    "CREATE INDEX IF NOT EXISTS idx_sub_exam_sbd ON submissions(exam_code, LOWER(TRIM(student_sbd)))",
-    "CREATE INDEX IF NOT EXISTS idx_sub_exam_name_class ON submissions(exam_code, LOWER(TRIM(student_name)), LOWER(TRIM(student_class)))",
-    "CREATE INDEX IF NOT EXISTS idx_exams_owner_created ON exams(owner_id, created_at DESC)",
-    "CREATE INDEX IF NOT EXISTS idx_exams_subject ON exams(LOWER(TRIM(subject)))"
-  ];
-  for (const sql of indexes) {
-    try { await db.prepare(sql).run(); } catch (_) {}
-  }
 
-  // Sync canonical 1..12 subject order ONCE (adds Âm nhạc & orders 12 core subjects even on upgraded D1)
+  try {
+    await db.batch([
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_sub_exam ON submissions(exam_code, submitted_at DESC)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_sub_exam_sbd ON submissions(exam_code, LOWER(TRIM(student_sbd)))"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_sub_exam_name_class ON submissions(exam_code, LOWER(TRIM(student_name)), LOWER(TRIM(student_class)))"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_exams_owner_created ON exams(owner_id, created_at DESC)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_exams_subject ON exams(LOWER(TRIM(subject)))"),
+    ]);
+  } catch (_) {}
+
+  // Sync canonical 1..12 subject order ONCE
   try {
     const ordered = await db.prepare("SELECT v FROM app_meta WHERE k = 'subjects_order_v2'").first();
     if (!ordered) {
@@ -257,6 +333,7 @@ async function ensureSchema(db) {
       await db.prepare("INSERT OR REPLACE INTO app_meta (k, v) VALUES ('subjects_seeded_v1', '1')").run();
       await db.prepare("INSERT OR REPLACE INTO app_meta (k, v) VALUES ('subjects_order_v2', '1')").run();
     }
+    await db.prepare("INSERT OR REPLACE INTO app_meta (k, v) VALUES ('schema_v77', '1')").run();
   } catch (_) {}
   _schemaReady = true;
 }
@@ -384,7 +461,7 @@ function hydrateSub(row) {
     student_name: row.student_name,
     student_class: row.student_class,
     student_sbd: row.student_sbd,
-    answers: JSON.parse(row.answers_json),
+    answers: row.answers_json ? JSON.parse(row.answers_json) : undefined,
     grading: JSON.parse(row.grading_json),
     score_total: row.score_total,
     score_p1: row.score_p1,
@@ -451,7 +528,7 @@ async function deleteExamAttachment(db, code) {
   await db.prepare("DELETE FROM exam_attachments WHERE exam_code = ?").bind(code).run();
 }
 
-function formatStudentResult(ex, sub, essayAtt = null) {
+function formatStudentResult(ex, sub, essayAtt = null, includeQuestions = true) {
   const mode = ex.result_mode;
   const base = {
     submission_id: sub.id,
@@ -475,7 +552,9 @@ function formatStudentResult(ex, sub, essayAtt = null) {
   base.max_score = (ex.scoring && ex.scoring.max_score) || 10;
   if (mode === "score_only") return base;
   base.details = (sub.grading && sub.grading.details) || {};
-  base.questions = (ex.exam_data && ex.exam_data.questions) || [];
+  if (includeQuestions) {
+    base.questions = (ex.exam_data && ex.exam_data.questions) || [];
+  }
   base.solutions = ex.solutions || {};
   if (essayAtt && essayAtt.filename) {
     base.essay_key = {
@@ -590,19 +669,52 @@ export async function onRequest(context) {
   // --- Public Student Routes ---
   if (method === "GET" && segments.length === 2 && segments[0] === "exams") {
     const code = decodeURIComponent(segments[1]).trim().toLowerCase();
-    const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
-    if (!ex) return errResp("Không tìm thấy đề thi. Vui lòng kiểm tra lại đường link.", 404);
-    if (!ex.is_active) return errResp("Đề thi này hiện đang tạm đóng.", 403);
-    const schedErr = checkExamSchedule(ex, 0);
+    const cache = getEdgeCache();
+    const cacheKey = cache ? makeExamCacheKey(request, code) : null;
+    if (cache && cacheKey) {
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+    }
+    const row = await env.DB.prepare(
+      `SELECT code, title, subject, grade, duration_min, result_mode, scoring_json,
+              max_attempts, shuffle_questions, open_at, close_at, is_active, exam_data_json
+       FROM exams WHERE code = ?`
+    ).bind(code).first();
+    if (!row) return errResp("Không tìm thấy đề thi. Vui lòng kiểm tra lại đường link.", 404);
+    if (!row.is_active) return errResp("Đề thi này hiện đang tạm đóng.", 403);
+    const schedErr = checkExamSchedule(row, 0);
     if (schedErr) return errResp(schedErr, 403);
-    return jsonResp({
-      code: ex.code, title: ex.title, subject: ex.subject || "", grade: ex.grade || "",
-      duration_min: ex.duration_min, result_mode: ex.result_mode, scoring: ex.scoring,
-      max_attempts: ex.max_attempts || 0, shuffle_questions: Boolean(ex.shuffle_questions),
-      open_at: ex.open_at || "", close_at: ex.close_at || "",
-      parts_meta: (ex.exam_data && ex.exam_data.parts_meta) || {},
-      questions: (ex.exam_data && ex.exam_data.questions) || [],
+
+    const examData = JSON.parse(row.exam_data_json || "{}");
+    const payloadStr = JSON.stringify({
+      code: row.code, title: row.title, subject: row.subject || "", grade: row.grade || "",
+      duration_min: row.duration_min, result_mode: row.result_mode,
+      scoring: JSON.parse(row.scoring_json || "{}"),
+      max_attempts: Number(row.max_attempts || 0), shuffle_questions: Boolean(row.shuffle_questions),
+      open_at: row.open_at || "", close_at: row.close_at || "",
+      parts_meta: examData.parts_meta || {},
+      questions: examData.questions || [],
     });
+
+    // Safe Edge TTL: 30s (shortened automatically if close_at is approaching)
+    let ttlSec = 30;
+    if (row.close_at) {
+      const secToClose = Math.floor((Date.parse(row.close_at) - Date.now()) / 1000);
+      if (Number.isFinite(secToClose)) ttlSec = Math.max(0, Math.min(30, secToClose - 3));
+    }
+    const resp = new Response(payloadStr, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": ttlSec >= 5 ? `public, max-age=${ttlSec}` : "no-store",
+      },
+    });
+    if (cache && cacheKey && ttlSec >= 5) {
+      const putPromise = cache.put(cacheKey, resp.clone()).catch(() => {});
+      if (context.waitUntil) context.waitUntil(putPromise);
+      else if (context.ctx && context.ctx.waitUntil) context.ctx.waitUntil(putPromise);
+    }
+    return resp;
   }
 
   if (method === "POST" && segments.length === 3 && segments[0] === "exams" && segments[2] === "submit") {
@@ -661,8 +773,9 @@ export async function onRequest(context) {
       subRecord.duration_sec, subRecord.submitted_at
     ).run();
 
-    const essayAtt = await getExamAttachmentMeta(env.DB, code);
-    return jsonResp(formatStudentResult(ex, subRecord, essayAtt));
+    const essayAtt = ex.result_mode === "immediate" ? await getExamAttachmentMeta(env.DB, code) : null;
+    const includeQuestions = !Boolean(body.omit_questions);
+    return jsonResp(formatStudentResult(ex, subRecord, essayAtt, includeQuestions));
   }
 
   if (method === "GET" && segments.length === 4 && segments[0] === "exams" && segments[2] === "submissions") {
@@ -1124,15 +1237,20 @@ export async function onRequest(context) {
         ? `SELECT e.code, e.title, e.subject, e.grade, e.max_attempts, e.shuffle_questions, e.open_at, e.close_at,
                   e.owner_id, e.shared_with_json, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
-                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count,
+                  COALESCE(sc.submission_count, 0) AS submission_count,
                   a.filename AS essay_filename, a.mime_type AS essay_mime, a.size_bytes AS essay_size
-           FROM exams e LEFT JOIN exam_attachments a ON a.exam_code = e.code ORDER BY e.created_at DESC`
+           FROM exams e
+           LEFT JOIN (SELECT exam_code, COUNT(*) AS submission_count FROM submissions GROUP BY exam_code) sc ON sc.exam_code = e.code
+           LEFT JOIN exam_attachments a ON a.exam_code = e.code
+           ORDER BY e.created_at DESC`
         : `SELECT e.code, e.title, e.subject, e.grade, e.max_attempts, e.shuffle_questions, e.open_at, e.close_at,
                   e.owner_id, e.shared_with_json, e.duration_min, e.result_mode, e.is_active,
                   e.scoring_json, e.created_at, e.updated_at,
-                  (SELECT COUNT(*) FROM submissions s WHERE s.exam_code = e.code) AS submission_count,
+                  COALESCE(sc.submission_count, 0) AS submission_count,
                   a.filename AS essay_filename, a.mime_type AS essay_mime, a.size_bytes AS essay_size
-           FROM exams e LEFT JOIN exam_attachments a ON a.exam_code = e.code
+           FROM exams e
+           LEFT JOIN (SELECT exam_code, COUNT(*) AS submission_count FROM submissions GROUP BY exam_code) sc ON sc.exam_code = e.code
+           LEFT JOIN exam_attachments a ON a.exam_code = e.code
            WHERE LOWER(TRIM(e.owner_id)) = ? OR LOWER(COALESCE(e.shared_with_json, '[]')) LIKE ?
            ORDER BY e.created_at DESC`;
       const stmt = env.DB.prepare(sql);
@@ -1218,6 +1336,7 @@ export async function onRequest(context) {
         now, now
       ).run();
 
+      await purgeExamCache(request, code);
       return jsonResp({
         code, title, subject, grade, max_attempts: maxAttempts,
         shuffle_questions: Boolean(shuffleQuestions), open_at: openAt, close_at: closeAt,
@@ -1308,6 +1427,7 @@ export async function onRequest(context) {
           }
         }
       }
+      await purgeExamCache(request, code);
       return jsonResp({ status: "updated", code, regraded_count: regradedCount, owner_id: newOwner, shared_with: newSharedArr });
     }
 
@@ -1325,6 +1445,7 @@ export async function onRequest(context) {
       await deleteExamAttachment(env.DB, code);
       await env.DB.prepare("DELETE FROM submissions WHERE exam_code = ?").bind(code).run();
       await env.DB.prepare("DELETE FROM exams WHERE code = ?").bind(code).run();
+      await purgeExamCache(request, code);
       return jsonResp({ status: "deleted", code });
     }
 
@@ -1391,7 +1512,9 @@ export async function onRequest(context) {
       if (!ex) return errResp("Không tìm thấy mã đề.", 404);
       if (!canViewExam(user, ex)) return errResp("Bạn không có quyền xem kết quả đề này.", 403);
       const { results } = await env.DB.prepare(
-        "SELECT * FROM submissions WHERE exam_code = ? ORDER BY submitted_at DESC"
+        `SELECT id, exam_code, student_name, student_class, student_sbd,
+                grading_json, score_total, score_p1, score_p2, score_p3, duration_sec, submitted_at
+         FROM submissions WHERE exam_code = ? ORDER BY submitted_at DESC`
       ).bind(code).all();
       const urlObj = new URL(request.url);
       const classFilter = (urlObj.searchParams.get("class") || "").trim();
