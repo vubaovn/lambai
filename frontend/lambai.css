@@ -1278,3 +1278,9 @@ main#top .vb-card h3 {
   white-space: nowrap;
 }
 .lb-eq-tip-link:hover { background: #b45309; }
+
+/* Chống vô tình vuốt kéo-để-tải-lại (pull-to-refresh) trên điện thoại khi học sinh đang làm bài */
+html.lb-exam-active,
+body.lb-exam-active {
+  overscroll-behavior-y: contain;
+}

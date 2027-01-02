@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d49");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d64");
   API.initEcoNav();
 
   const els = {
@@ -44,6 +44,8 @@
   let currentExam = null;
   let answers = { part1: {}, part2: {}, part3: {} };
   let startTs = 0;
+  let endTs = 0;
+  let isExamInProgress = false;
   let timerId = null;
   let remainingSec = 0;
   let lastLookupUrl = "";
@@ -80,6 +82,8 @@
     [els.viewHome, els.viewIntro, els.viewExam, els.viewResult].forEach((v) => v.classList.add("hidden"));
     viewEl.classList.remove("hidden");
     const inExam = viewEl === els.viewExam;
+    isExamInProgress = inExam;
+    document.documentElement.classList.toggle("lb-exam-active", inExam);
     document.body.classList.toggle("lb-exam-active", inExam);
     if (!inExam) setMobileBubbleDrawer(false);
   }
@@ -97,6 +101,9 @@
         stuName: els.stuName.value,
         stuClass: els.stuClass.value,
         stuSbd: els.stuSbd.value,
+        inProgress: isExamInProgress,
+        startedAt: startTs || 0,
+        endAt: endTs || 0,
         savedAt: Date.now(),
       }));
     } catch (_) {}
@@ -247,18 +254,32 @@
     }
   }
 
-  function startTimer(minutes) {
+  function startTimer(minutes, restoredStartTs, restoredEndTs) {
     clearInterval(timerId);
-    remainingSec = Math.max(60, (minutes || 60) * 60);
+    const now = Date.now();
+    if (restoredStartTs && restoredEndTs && restoredEndTs > restoredStartTs) {
+      startTs = restoredStartTs;
+      endTs = restoredEndTs;
+    } else {
+      let totalSec = Math.max(60, (minutes || 60) * 60);
+      if (currentExam && currentExam.close_at) {
+        const closeMs = Date.parse(currentExam.close_at);
+        if (!Number.isNaN(closeMs)) {
+          const secLeft = Math.floor((closeMs - now) / 1000);
+          if (secLeft > 0 && secLeft < totalSec) totalSec = Math.max(15, secLeft);
+        }
+      }
+      startTs = now;
+      endTs = now + totalSec * 1000;
+    }
     if (currentExam && currentExam.close_at) {
       const closeMs = Date.parse(currentExam.close_at);
-      if (!Number.isNaN(closeMs)) {
-        const secLeft = Math.floor((closeMs - Date.now()) / 1000);
-        if (secLeft > 0 && secLeft < remainingSec) remainingSec = Math.max(15, secLeft);
+      if (!Number.isNaN(closeMs) && closeMs < endTs) {
+        endTs = closeMs;
       }
     }
-    startTs = Date.now();
     const tick = () => {
+      remainingSec = Math.max(0, Math.ceil((endTs - Date.now()) / 1000));
       const m = Math.floor(remainingSec / 60);
       const s = remainingSec % 60;
       const tStr = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
@@ -273,7 +294,6 @@
         clearInterval(timerId);
         submitExam(true);
       }
-      remainingSec -= 1;
     };
     tick();
     timerId = setInterval(tick, 1000);
@@ -308,6 +328,7 @@
         }),
       }, (s) => setBanner(s, "info"));
       const data = await resp.json();
+      isExamInProgress = false;
       clearDraft(currentExam.code);
       setBanner("", "info");
       renderResultView(data);
@@ -554,18 +575,37 @@
     location.search = `?de=${encodeURIComponent(raw)}`;
   });
 
+  function enterExamView(restoredDraft) {
+    els.examTitleHeader.textContent = currentExam.subject ? `[${currentExam.subject}] ${currentExam.title}` : currentExam.title;
+    els.examStudentLabel.textContent = `${els.stuName.value.trim()}${els.stuClass.value.trim() ? " · Lớp " + els.stuClass.value.trim() : ""}`;
+    showOnly(els.viewExam);
+    renderExamBody();
+    if (restoredDraft && restoredDraft.startedAt && restoredDraft.endAt) {
+      startTimer(currentExam.duration_min, restoredDraft.startedAt, restoredDraft.endAt);
+    } else {
+      startTimer(currentExam.duration_min);
+    }
+    saveDraft();
+  }
+
+  window.addEventListener("beforeunload", (ev) => {
+    if (isExamInProgress) {
+      saveDraft();
+      ev.preventDefault();
+      ev.returnValue = "";
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    if (isExamInProgress) saveDraft();
+  });
+
   els.btnStartExam.addEventListener("click", () => {
     if (!els.stuName.value.trim()) {
       alert("Vui lòng nhập Họ và tên trước khi làm bài.");
       els.stuName.focus();
       return;
     }
-    els.examTitleHeader.textContent = currentExam.subject ? `[${currentExam.subject}] ${currentExam.title}` : currentExam.title;
-    els.examStudentLabel.textContent = `${els.stuName.value.trim()}${els.stuClass.value.trim() ? " · Lớp " + els.stuClass.value.trim() : ""}`;
-    showOnly(els.viewExam);
-    renderExamBody();
-    startTimer(currentExam.duration_min);
-    saveDraft();
+    enterExamView(null);
   });
 
   els.btnSubmitExam.addEventListener("click", () => submitExam(false));
@@ -675,14 +715,21 @@
         (Number(currentExam.max_attempts) === 1 ? `<span class="lb-mini-tag lb-mini-warn">Chỉ nộp 1 lần</span>` : "");
 
       const draft = loadDraft(currentExam.code);
-      currentExam.questions = applyExamQuestionOrder(currentExam, draft && draft.qOrder);
-      if (draft && draft.answers) {
+      const isFreshDraft = draft && (!draft.savedAt || (Date.now() - draft.savedAt) < 24 * 3600 * 1000);
+      currentExam.questions = applyExamQuestionOrder(currentExam, isFreshDraft && draft.qOrder);
+      if (isFreshDraft && draft.answers) {
         answers = draft.answers;
         if (draft.stuName) els.stuName.value = draft.stuName;
         if (draft.stuClass) els.stuClass.value = draft.stuClass;
         if (draft.stuSbd) els.stuSbd.value = draft.stuSbd;
       }
-      showOnly(els.viewIntro);
+      if (isFreshDraft && draft.inProgress && draft.stuName && String(draft.stuName).trim()) {
+        enterExamView(draft);
+        setBanner("Đã tự động khôi phục toàn bộ bài đang làm và thời gian còn lại của em.", "ok");
+        setTimeout(() => { if (isExamInProgress) setBanner("", "info"); }, 4500);
+      } else {
+        showOnly(els.viewIntro);
+      }
     } catch (err) {
       setBanner(err.message, "err");
       showOnly(els.viewHome);
