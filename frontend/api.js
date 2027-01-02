@@ -1,5 +1,5 @@
 /**
- * Làm Bài VB — Cloudflare Edge API Client (v1.0-b1-d77)
+ * Làm Bài VB — Cloudflare Edge API Client (v1.0-b1-d78)
  * 100% Cloudflare Pages + D1 + CDN (không dùng Render backend riêng, không cần thẻ thanh toán).
  */
 (function (global) {

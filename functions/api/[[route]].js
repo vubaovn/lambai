@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d77)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d78)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d77";
+const APP_VERSION = "v1.0-b1-d78";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
@@ -1347,7 +1347,11 @@ export async function onRequest(context) {
 
     if (method === "PATCH" && segments.length === 3 && segments[1] === "exams") {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
-      const exRow = await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first();
+      const exRow = await env.DB.prepare(
+        `SELECT code, title, subject, grade, max_attempts, shuffle_questions, open_at, close_at,
+                owner_id, shared_with_json, duration_min, result_mode, is_active, answer_key_json
+         FROM exams WHERE code = ?`
+      ).bind(code).first();
       if (!exRow) return errResp("Không tìm thấy mã đề.", 404);
       if (!canViewExam(user, exRow)) return errResp("Bạn không có quyền sửa đề này.", 403);
       const body = await request.json().catch(() => ({}));
@@ -1406,7 +1410,10 @@ export async function onRequest(context) {
       ).bind(newTitle, newMode, newActive, newDur, newSubj, newGrade, newMaxAtt, newShuf, newOpenAt, newCloseAt, newOwner, newSharedJson, newAkJson, nowIso(), code).run();
       let regradedCount = 0;
       if (hasNewAk) {
-        const updatedEx = hydrateExam({ ...exRow, answer_key_json: newAkJson });
+        const heavyRow = await env.DB.prepare(
+          "SELECT scoring_json, exam_data_json, solutions_json FROM exams WHERE code = ?"
+        ).bind(code).first();
+        const updatedEx = hydrateExam({ ...exRow, ...(heavyRow || {}), answer_key_json: newAkJson });
         const { results: subs } = await env.DB.prepare(
           "SELECT id, answers_json FROM submissions WHERE exam_code = ?"
         ).bind(code).all();
@@ -1428,7 +1435,14 @@ export async function onRequest(context) {
         }
       }
       await purgeExamCache(request, code);
-      return jsonResp({ status: "updated", code, regraded_count: regradedCount, owner_id: newOwner, shared_with: newSharedArr });
+      return jsonResp({
+        status: "updated", code, regraded_count: regradedCount,
+        is_active: Boolean(newActive), duration_min: newDur,
+        title: newTitle, subject: newSubj, grade: newGrade,
+        result_mode: newMode, max_attempts: newMaxAtt,
+        shuffle_questions: Boolean(newShuf), open_at: newOpenAt, close_at: newCloseAt,
+        owner_id: newOwner, shared_with: newSharedArr,
+      });
     }
 
     if (method === "DELETE" && segments.length === 3 && segments[1] === "exams") {
@@ -1442,9 +1456,17 @@ export async function onRequest(context) {
           return errResp("Đề đã có bài làm của học sinh, chỉ Quản trị mới được phép xóa. Giáo viên chỉ có thể bấm Khóa đề.", 403);
         }
       }
-      await deleteExamAttachment(env.DB, code);
-      await env.DB.prepare("DELETE FROM submissions WHERE exam_code = ?").bind(code).run();
-      await env.DB.prepare("DELETE FROM exams WHERE code = ?").bind(code).run();
+      const delStmts = [
+        env.DB.prepare("DELETE FROM exam_attachment_chunks WHERE exam_code = ?").bind(code),
+        env.DB.prepare("DELETE FROM exam_attachments WHERE exam_code = ?").bind(code),
+        env.DB.prepare("DELETE FROM submissions WHERE exam_code = ?").bind(code),
+        env.DB.prepare("DELETE FROM exams WHERE code = ?").bind(code),
+      ];
+      if (typeof env.DB.batch === "function") {
+        await env.DB.batch(delStmts);
+      } else {
+        for (const st of delStmts) await st.run();
+      }
       await purgeExamCache(request, code);
       return jsonResp({ status: "deleted", code });
     }
@@ -1508,15 +1530,63 @@ export async function onRequest(context) {
 
     if (method === "GET" && segments.length === 4 && segments[1] === "exams" && segments[3] === "results") {
       const code = decodeURIComponent(segments[2]).trim().toLowerCase();
-      const ex = hydrateExam(await env.DB.prepare("SELECT * FROM exams WHERE code = ?").bind(code).first());
+      const urlObj = new URL(request.url);
+      const viewMode = (urlObj.searchParams.get("view") || "").trim().toLowerCase();
+
+      // Selective columns: omit heavy solutions_json when not needed (view=ak or view=results)
+      const examCols = (viewMode === "ak" || viewMode === "results")
+        ? `code, title, subject, grade, max_attempts, shuffle_questions, open_at, close_at,
+           owner_id, shared_with_json, duration_min, result_mode, is_active,
+           scoring_json, exam_data_json, answer_key_json`
+        : `*`;
+      const exRow = await env.DB.prepare(`SELECT ${examCols} FROM exams WHERE code = ?`).bind(code).first();
+      const ex = hydrateExam(exRow);
       if (!ex) return errResp("Không tìm thấy mã đề.", 404);
       if (!canViewExam(user, ex)) return errResp("Bạn không có quyền xem kết quả đề này.", 403);
+
+      const questions = (ex.exam_data && ex.exam_data.questions) || [];
+      const examMeta = {
+        code: ex.code, title: ex.title, subject: ex.subject || "", grade: ex.grade || "",
+        max_attempts: ex.max_attempts || 0, shuffle_questions: Boolean(ex.shuffle_questions),
+        open_at: ex.open_at || "", close_at: ex.close_at || "", owner_id: ex.owner_id,
+        duration_min: ex.duration_min, result_mode: ex.result_mode,
+        is_active: ex.is_active, scoring: ex.scoring,
+      };
+
+      // Mode 1: view=content (Xem đề & LG / lazy-load đề chi tiết) -> 0 queries to submissions!
+      if (viewMode === "content") {
+        return jsonResp({
+          exam: { ...examMeta, questions, answer_key: ex.answer_key, solutions: ex.solutions, has_content: true },
+        });
+      }
+
+      // Mode 2: view=ak (Sửa ĐA) -> slim questions (~2 KB) + COUNT(*) only, no solutions or submissions list!
+      if (viewMode === "ak") {
+        const cntRow = await env.DB.prepare(
+          "SELECT COUNT(*) AS cnt FROM submissions WHERE exam_code = ?"
+        ).bind(code).first();
+        const slimQs = questions.map((q) => {
+          const item = { id: q.id, part: q.part, number: q.number };
+          if (q.part === 2 && q.options) {
+            const opts = {};
+            for (const k of ["a", "b", "c", "d"]) {
+              if (q.options[k] !== undefined) opts[k] = "";
+            }
+            item.options = opts;
+          }
+          return item;
+        });
+        return jsonResp({
+          exam: { ...examMeta, questions: slimQs, answer_key: ex.answer_key, has_content: false },
+          submission_count: Number(cntRow?.cnt || 0),
+        });
+      }
+
       const { results } = await env.DB.prepare(
         `SELECT id, exam_code, student_name, student_class, student_sbd,
                 grading_json, score_total, score_p1, score_p2, score_p3, duration_sec, submitted_at
          FROM submissions WHERE exam_code = ? ORDER BY submitted_at DESC`
       ).bind(code).all();
-      const urlObj = new URL(request.url);
       const classFilter = (urlObj.searchParams.get("class") || "").trim();
       const sortMode = (urlObj.searchParams.get("sort") || "time_desc").trim();
       let subs = (results || []).map(hydrateSub);
@@ -1534,7 +1604,6 @@ export async function onRequest(context) {
       } else if (sortMode === "class_asc") {
         subs.sort((a, b) => String(a.student_class || "").localeCompare(String(b.student_class || ""), "vi") || String(a.student_name).localeCompare(String(b.student_name), "vi"));
       }
-      const questions = (ex.exam_data && ex.exam_data.questions) || [];
 
       const qStats = questions.map((q) => {
         let correctCnt = 0;
@@ -1551,14 +1620,20 @@ export async function onRequest(context) {
         };
       });
 
+      // Mode 3: view=results (Xem KQ / Thống kê) -> omit heavy stem_html/options/solutions (~99% smaller payload!)
+      if (viewMode === "results") {
+        const slimQs = questions.map((q) => ({ id: q.id, part: q.part, number: q.number }));
+        return jsonResp({
+          exam: { ...examMeta, questions: slimQs, answer_key: ex.answer_key, solutions: null, has_content: false },
+          submissions: subs,
+          question_stats: qStats,
+        });
+      }
+
       return jsonResp({
         exam: {
-          code: ex.code, title: ex.title, subject: ex.subject || "", grade: ex.grade || "",
-          max_attempts: ex.max_attempts || 0, shuffle_questions: Boolean(ex.shuffle_questions),
-          open_at: ex.open_at || "", close_at: ex.close_at || "", owner_id: ex.owner_id,
-          duration_min: ex.duration_min, result_mode: ex.result_mode,
-          is_active: ex.is_active, scoring: ex.scoring,
-          questions, answer_key: ex.answer_key, solutions: ex.solutions,
+          ...examMeta,
+          questions, answer_key: ex.answer_key, solutions: ex.solutions, has_content: true,
         },
         submissions: subs,
         question_stats: qStats,

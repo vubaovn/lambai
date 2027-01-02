@@ -1,4 +1,4 @@
-# Làm Bài VB (`lambai.chamthi.io.vn`) — v1.0-b1-d77
+# Làm Bài VB (`lambai.chamthi.io.vn`) — v1.0-b1-d78
 
 Hệ thống giao đề và làm bài trực tuyến chuẩn cấu trúc **GDPT 2018** của hệ sinh thái **Chấm Thi VB**.
 

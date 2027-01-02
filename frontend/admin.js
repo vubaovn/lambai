@@ -2,7 +2,7 @@
   "use strict";
 
   const API = window.LambaiAPI;
-  API.initVersionPill("LÀM BÀI", "v1.0-b1-d77");
+  API.initVersionPill("LÀM BÀI", "v1.0-b1-d78");
   API.initEcoNav();
 
   const TOKEN_KEY = "lambai_admin_token_v1";
@@ -45,6 +45,96 @@
   let editingTeacherUsername = "";
   let statsScrollTopSaved = 0;
   let activeStatsRows = [];
+  const RESULTS_CACHE_TTL_MS = 15000;
+  const examResultsCache = new Map();
+  const examContentCache = new Map();
+
+  function invalidateExamCaches(code) {
+    if (!code) {
+      examResultsCache.clear();
+      examContentCache.clear();
+      return;
+    }
+    const key = String(code).trim().toLowerCase();
+    examResultsCache.delete(key);
+    examContentCache.delete(key);
+  }
+
+  async function withBtnBusy(btn, busyText, fn) {
+    if (!btn) return await fn();
+    if (btn.dataset.vbBusy === "1") return;
+    btn.dataset.vbBusy = "1";
+    const origHtml = btn.innerHTML;
+    const origDisabled = btn.disabled;
+    btn.disabled = true;
+    if (busyText) btn.textContent = busyText;
+    try {
+      return await fn();
+    } finally {
+      btn.dataset.vbBusy = "";
+      if (document.body.contains(btn)) {
+        btn.disabled = origDisabled;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  async function fetchExamResults(code, forceRefresh) {
+    const key = String(code || "").trim().toLowerCase();
+    const cached = !forceRefresh && examResultsCache.get(key);
+    if (cached && (Date.now() - cached.fetchedAt) < RESULTS_CACHE_TTL_MS) {
+      return cached.data;
+    }
+    const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results?view=results`, {
+      method: "GET",
+      headers: authHeaders(),
+    }, (s) => setBanner(s, "info"));
+    const data = await resp.json();
+    // If full content was already cached in this session, merge it immediately
+    const c = examContentCache.get(key);
+    if (c && c.exam && data && data.exam) {
+      data.exam.questions = c.exam.questions;
+      data.exam.solutions = c.exam.solutions;
+      data.exam.has_content = true;
+    }
+    examResultsCache.set(key, { data, fetchedAt: Date.now() });
+    return data;
+  }
+
+  async function fetchExamContent(code, forceRefresh) {
+    const key = String(code || "").trim().toLowerCase();
+    const cached = !forceRefresh && examContentCache.get(key);
+    if (cached && cached.exam) return cached;
+    const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results?view=content`, {
+      method: "GET",
+      headers: authHeaders(),
+    });
+    const data = await resp.json();
+    if (data && data.exam) {
+      examContentCache.set(key, data);
+      const rCached = examResultsCache.get(key);
+      if (rCached && rCached.data && rCached.data.exam) {
+        rCached.data.exam.questions = data.exam.questions;
+        rCached.data.exam.solutions = data.exam.solutions;
+        rCached.data.exam.has_content = true;
+      }
+    }
+    return data;
+  }
+
+  async function ensureExamContentLoaded(code) {
+    if (activeResults && activeResults.exam && activeResults.exam.has_content && activeResults.exam.code === code) {
+      return activeResults.exam;
+    }
+    const data = await fetchExamContent(code, false);
+    if (data && data.exam && activeResults && activeResults.exam && activeResults.exam.code === code) {
+      activeResults.exam.questions = data.exam.questions;
+      activeResults.exam.solutions = data.exam.solutions;
+      activeResults.exam.answer_key = data.exam.answer_key || activeResults.exam.answer_key;
+      activeResults.exam.has_content = true;
+    }
+    return (data && data.exam) || (activeResults && activeResults.exam);
+  }
 
   const els = {
     banner: document.getElementById("adminBanner"),
@@ -291,6 +381,7 @@
   function resetSessionState() {
     cachedExams = [];
     activeResults = null;
+    invalidateExamCaches();
     activeModalSub = null;
     parsedExam = null;
     allSubjects = [];
@@ -1065,14 +1156,11 @@
     }).join("");
   }
 
-  async function openExamResults(code) {
-    setBanner("Đang tải bảng điểm...", "info");
+  async function openExamResults(code, forceRefresh) {
     try {
-      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
-        method: "GET",
-        headers: authHeaders(),
-      }, (s) => setBanner(s, "info"));
-      activeResults = await resp.json();
+      const key = String(code || "").trim().toLowerCase();
+      if (forceRefresh || !examResultsCache.has(key)) setBanner("Đang tải bảng điểm...", "info");
+      activeResults = await fetchExamResults(code, Boolean(forceRefresh));
       setBanner("", "info");
       renderResultsPanel();
     } catch (err) {
@@ -1080,14 +1168,11 @@
     }
   }
 
-  async function openExamStats(code) {
-    setBanner("Đang tải thống kê...", "info");
+  async function openExamStats(code, forceRefresh) {
     try {
-      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
-        method: "GET",
-        headers: authHeaders(),
-      }, (s) => setBanner(s, "info"));
-      activeResults = await resp.json();
+      const key = String(code || "").trim().toLowerCase();
+      if (forceRefresh || !examResultsCache.has(key)) setBanner("Đang tải thống kê...", "info");
+      activeResults = await fetchExamResults(code, Boolean(forceRefresh));
       setBanner("", "info");
       renderStatsModal();
     } catch (err) {
@@ -1339,8 +1424,22 @@
     if (els.statsModalBody) els.statsModalBody.scrollTop = statsScrollTopSaved || 0;
   }
 
-  function openStatsQuestionDetail(qid, preserveSavedScroll) {
+  async function openStatsQuestionDetail(qid, preserveSavedScroll) {
     if (!activeResults || !els.statsQuestionPane || !els.statsOverviewPane) return;
+    if (!activeResults.exam.has_content) {
+      if (!preserveSavedScroll && els.statsModalBody && !els.statsOverviewPane.classList.contains("hidden")) {
+        statsScrollTopSaved = els.statsModalBody.scrollTop || 0;
+      }
+      els.statsQuestionPane.innerHTML = `<div class="lb-banner lb-banner-info">Đang tải nội dung câu hỏi &amp; lời giải...</div>`;
+      els.statsOverviewPane.classList.add("hidden");
+      els.statsQuestionPane.classList.remove("hidden");
+      try {
+        await ensureExamContentLoaded(activeResults.exam.code);
+      } catch (err) {
+        els.statsQuestionPane.innerHTML = `<div class="lb-banner lb-banner-err">${escapeHtml(err.message || "Không tải được nội dung câu hỏi.")}</div>`;
+        return;
+      }
+    }
     const { exam, submissions: allSubs } = activeResults;
     const qs = exam.questions || [];
     const q = qs.find((item) => item.id === qid);
@@ -1559,13 +1658,24 @@
     return html;
   }
 
-  function inspectSubmission(subId) {
+  async function inspectSubmission(subId) {
     if (!activeResults) return;
     const sub = activeResults.submissions.find((s) => s.id === subId);
     if (!sub) return;
     activeModalSub = sub;
     els.btnPrintSingleSub.classList.remove("hidden");
     els.subModalTitle.textContent = `Bài làm: ${sub.student_name} (${sub.score_total}/${activeResults.exam.scoring.max_score}đ)`;
+    if (!activeResults.exam.has_content) {
+      els.subModalBody.innerHTML = `<div class="lb-banner lb-banner-info">Đang tải chi tiết đề &amp; lời giải bài làm...</div>`;
+      els.subModal.classList.remove("hidden");
+      syncBodyModalLock();
+      try {
+        await ensureExamContentLoaded(activeResults.exam.code);
+      } catch (err) {
+        els.subModalBody.innerHTML = `<div class="lb-banner lb-banner-err">${escapeHtml(err.message || "Không tải được chi tiết bài làm.")}</div>`;
+        return;
+      }
+    }
     els.subModalBody.innerHTML = buildFullStudentReviewHtml(activeResults.exam, sub);
     els.subModal.classList.remove("hidden");
     syncBodyModalLock();
@@ -1636,7 +1746,7 @@
   els.btnParseDocx.addEventListener("click", parseDocx);
   if (els.inputDocx) els.inputDocx.addEventListener("change", hideMtBlock);
   els.btnPublishExam.addEventListener("click", publishExam);
-  els.btnRefreshExams.addEventListener("click", loadExams);
+  els.btnRefreshExams.addEventListener("click", () => { invalidateExamCaches(); loadExams(); });
   els.btnExportXlsx.addEventListener("click", downloadExcel);
   function closeResultsModal() {
     if (els.resultsPanel) els.resultsPanel.classList.add("hidden");
@@ -1896,15 +2006,20 @@
       const delta = parseInt(durAddBtn.dataset.add, 10) || 5;
       const inp = els.examListBody.querySelector(`[data-dur-input="${code}"]`);
       const nextMin = Math.min(360, Math.max(1, (parseInt(inp && inp.value, 10) || 60) + delta));
-      try {
-        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
-          method: "PATCH",
-          headers: authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ duration_min: nextMin }),
-        });
-        setBanner(`Đã gia hạn thêm ${delta} phút cho đề ${code} (hiện ${nextMin} phút).`, "ok");
-        await loadExams();
-      } catch (err) { setBanner(err.message || "Không thể gia hạn thời gian.", "err"); }
+      await withBtnBusy(durAddBtn, "...", async () => {
+        try {
+          await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+            method: "PATCH",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ duration_min: nextMin }),
+          });
+          const item = cachedExams.find((x) => x.code === code);
+          if (item) item.duration_min = nextMin;
+          if (inp) inp.value = String(nextMin);
+          invalidateExamCaches(code);
+          setBanner(`Đã gia hạn thêm ${delta} phút cho đề ${code} (hiện ${nextMin} phút).`, "ok");
+        } catch (err) { setBanner(err.message || "Không thể gia hạn thời gian.", "err"); }
+      });
       return;
     }
 
@@ -1913,15 +2028,20 @@
       const code = durSaveBtn.dataset.durSave;
       const inp = els.examListBody.querySelector(`[data-dur-input="${code}"]`);
       const nextMin = Math.min(360, Math.max(1, parseInt(inp && inp.value, 10) || 60));
-      try {
-        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
-          method: "PATCH",
-          headers: authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ duration_min: nextMin }),
-        });
-        setBanner(`Đã cập nhật thời gian đề ${code} thành ${nextMin} phút.`, "ok");
-        await loadExams();
-      } catch (err) { setBanner(err.message || "Không thể cập nhật thời gian.", "err"); }
+      await withBtnBusy(durSaveBtn, "...", async () => {
+        try {
+          await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+            method: "PATCH",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ duration_min: nextMin }),
+          });
+          const item = cachedExams.find((x) => x.code === code);
+          if (item) item.duration_min = nextMin;
+          if (inp) inp.value = String(nextMin);
+          invalidateExamCaches(code);
+          setBanner(`Đã cập nhật thời gian đề ${code} thành ${nextMin} phút.`, "ok");
+        } catch (err) { setBanner(err.message || "Không thể cập nhật thời gian.", "err"); }
+      });
       return;
     }
 
@@ -1929,21 +2049,26 @@
     if (toggleBtn) {
       const code = toggleBtn.dataset.toggleCode;
       const nextActive = toggleBtn.dataset.active !== "1";
-      try {
-        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
-          method: "PATCH",
-          headers: authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ is_active: nextActive }),
-        });
-        setBanner(nextActive ? `Đã mở lại phòng thi ${code}.` : `Đã khóa phòng thi ${code} (chặn vào thi & nộp muộn).`, "ok");
-        await loadExams();
-      } catch (err) { setBanner(err.message || "Không thể đổi trạng thái phòng thi.", "err"); }
+      await withBtnBusy(toggleBtn, nextActive ? "Đang mở..." : "Đang khóa...", async () => {
+        try {
+          await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, {
+            method: "PATCH",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ is_active: nextActive }),
+          });
+          const item = cachedExams.find((x) => x.code === code);
+          if (item) item.is_active = nextActive;
+          invalidateExamCaches(code);
+          renderExamList(cachedExams);
+          setBanner(nextActive ? `Đã mở lại phòng thi ${code}.` : `Đã khóa phòng thi ${code} (chặn vào thi & nộp muộn).`, "ok");
+        } catch (err) { setBanner(err.message || "Không thể đổi trạng thái phòng thi.", "err"); }
+      });
       return;
     }
 
     const editAkBtn = ev.target.closest("[data-edit-ak-code]");
     if (editAkBtn) {
-      openAkEditModal(editAkBtn.dataset.editAkCode);
+      await withBtnBusy(editAkBtn, "Đang mở...", () => openAkEditModal(editAkBtn.dataset.editAkCode));
       return;
     }
 
@@ -1956,80 +2081,86 @@
     const previewBtn = ev.target.closest("[data-preview-code]");
     if (previewBtn) {
       const code = previewBtn.dataset.previewCode;
-      setBanner("Đang tải đề & lời giải...", "info");
-      try {
-        const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
-          method: "GET",
-          headers: authHeaders(),
-        });
-        const data = await resp.json();
-        const ex = data.exam || {};
-        const qs = ex.questions || [];
-        const sols = ex.solutions || {};
-        const ak = ex.answer_key || {};
-        activeModalSub = null;
-        els.btnPrintSingleSub.classList.add("hidden");
-        els.subModalTitle.textContent = `Đề & Lời giải — ${ex.title || code} (${ex.code || code})`;
-        let html = `<div class="lb-modal-meta">${ex.subject ? `<span class="lb-subj-tag">${escapeHtml(ex.subject)}</span> · ` : ""}Thời gian: <b>${ex.duration_min} phút</b> · Tổng: <b>${qs.length} câu</b> · Lời giải: <b>${Object.keys(sols).length}/${qs.length} câu</b></div>`;
-        for (let i = 0; i < qs.length; i++) {
-          const q = qs[i];
-          let keyTxt = "";
-          if (q.part === 1) keyTxt = (ak.part1 && ak.part1[q.id]) || "—";
-          else if (q.part === 2) {
-            const m = (ak.part2 && ak.part2[q.id]) || {};
-            keyTxt = ["a", "b", "c", "d"].map((k) => `${k}:${m[k] === true ? "Đ" : m[k] === false ? "S" : "—"}`).join(", ");
-          } else keyTxt = (ak.part3 && ak.part3[q.id]) || "—";
-          html += `<article class="lb-q-item">`;
-          html += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span><span class="lb-badge lb-badge-ok">Đáp án: ${escapeHtml(String(keyTxt))}</span></div>`;
-          html += `<div class="lb-q-stem">${q.stem_html}</div>`;
-          if (q.part === 1 && q.options) {
-            const corr = String((ak.part1 && ak.part1[q.id]) || "").trim().toUpperCase();
-            html += `<div class="lb-opts-p1">`;
-            ["A", "B", "C", "D"].forEach((letter) => {
-              if (q.options[letter] !== undefined) {
-                const st = letter === corr ? " correct" : "";
-                html += `<div class="lb-opt-btn${st}" style="cursor:default;"><span class="lb-opt-tag">${letter}.</span><span>${q.options[letter]}</span></div>`;
-              }
-            });
-            html += `</div>`;
-          } else if (q.part === 2 && q.options) {
-            const m = (ak.part2 && ak.part2[q.id]) || {};
-            ["a", "b", "c", "d"].forEach((letter) => {
-              if (q.options[letter] !== undefined) {
-                const val = m[letter];
-                const b = val === true
-                  ? `<span class="lb-badge lb-badge-ok">Đúng</span>`
-                  : val === false
-                    ? `<span class="lb-badge lb-badge-err">Sai</span>`
-                    : `<span class="lb-badge">—</span>`;
-                html += `<div class="lb-tf-row"><div><strong>${letter})</strong> ${q.options[letter]}</div><div>${b}</div></div>`;
-              }
-            });
-          } else if (q.part === 3) {
-            const corr3 = (ak.part3 && ak.part3[q.id]) || "—";
-            html += `<div style="margin-top:6px;font-size:13.5px;">Đáp án trả lời ngắn: <strong style="color:var(--lb-ok);">${escapeHtml(String(corr3))}</strong></div>`;
+      await withBtnBusy(previewBtn, "Đang tải...", async () => {
+        try {
+          const data = await fetchExamContent(code, false);
+          const ex = (data && data.exam) || {};
+          const qs = ex.questions || [];
+          const sols = ex.solutions || {};
+          const ak = ex.answer_key || {};
+          activeModalSub = null;
+          els.btnPrintSingleSub.classList.add("hidden");
+          els.subModalTitle.textContent = `Đề & Lời giải — ${ex.title || code} (${ex.code || code})`;
+          let html = `<div class="lb-modal-meta">${ex.subject ? `<span class="lb-subj-tag">${escapeHtml(ex.subject)}</span> · ` : ""}Thời gian: <b>${ex.duration_min} phút</b> · Tổng: <b>${qs.length} câu</b> · Lời giải: <b>${Object.keys(sols).length}/${qs.length} câu</b></div>`;
+          for (let i = 0; i < qs.length; i++) {
+            const q = qs[i];
+            let keyTxt = "";
+            if (q.part === 1) keyTxt = (ak.part1 && ak.part1[q.id]) || "—";
+            else if (q.part === 2) {
+              const m = (ak.part2 && ak.part2[q.id]) || {};
+              keyTxt = ["a", "b", "c", "d"].map((k) => `${k}:${m[k] === true ? "Đ" : m[k] === false ? "S" : "—"}`).join(", ");
+            } else keyTxt = (ak.part3 && ak.part3[q.id]) || "—";
+            html += `<article class="lb-q-item">`;
+            html += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span><span class="lb-badge lb-badge-ok">Đáp án: ${escapeHtml(String(keyTxt))}</span></div>`;
+            html += `<div class="lb-q-stem">${q.stem_html}</div>`;
+            if (q.part === 1 && q.options) {
+              const corr = String((ak.part1 && ak.part1[q.id]) || "").trim().toUpperCase();
+              html += `<div class="lb-opts-p1">`;
+              ["A", "B", "C", "D"].forEach((letter) => {
+                if (q.options[letter] !== undefined) {
+                  const st = letter === corr ? " correct" : "";
+                  html += `<div class="lb-opt-btn${st}" style="cursor:default;"><span class="lb-opt-tag">${letter}.</span><span>${q.options[letter]}</span></div>`;
+                }
+              });
+              html += `</div>`;
+            } else if (q.part === 2 && q.options) {
+              const m = (ak.part2 && ak.part2[q.id]) || {};
+              ["a", "b", "c", "d"].forEach((letter) => {
+                if (q.options[letter] !== undefined) {
+                  const val = m[letter];
+                  const b = val === true
+                    ? `<span class="lb-badge lb-badge-ok">Đúng</span>`
+                    : val === false
+                      ? `<span class="lb-badge lb-badge-err">Sai</span>`
+                      : `<span class="lb-badge">—</span>`;
+                  html += `<div class="lb-tf-row"><div><strong>${letter})</strong> ${q.options[letter]}</div><div>${b}</div></div>`;
+                }
+              });
+            } else if (q.part === 3) {
+              const corr3 = (ak.part3 && ak.part3[q.id]) || "—";
+              html += `<div style="margin-top:6px;font-size:13.5px;">Đáp án trả lời ngắn: <strong style="color:var(--lb-ok);">${escapeHtml(String(corr3))}</strong></div>`;
+            }
+            if (sols[q.id]) {
+              html += `<details open class="lb-sol-box"><summary class="lb-sol-summary">Lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
+            }
+            html += `</article>`;
           }
-          if (sols[q.id]) {
-            html += `<details open class="lb-sol-box"><summary class="lb-sol-summary">Lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
-          }
-          html += `</article>`;
-        }
-        els.subModalBody.innerHTML = html;
-        if (API && API.renderMathIn) API.renderMathIn(els.subModalBody);
-        els.subModal.classList.remove("hidden");
-        syncBodyModalLock();
-        if (els.subModalBody) els.subModalBody.scrollTop = 0;
-        setBanner("", "info");
-      } catch (err) { setBanner(err.message || "Không tải được đề & lời giải.", "err"); }
+          els.subModalBody.innerHTML = html;
+          els.subModal.classList.remove("hidden");
+          syncBodyModalLock();
+          if (els.subModalBody) els.subModalBody.scrollTop = 0;
+          if (API && API.renderMathIn) API.renderMathIn(els.subModalBody);
+          setBanner("", "info");
+        } catch (err) { setBanner(err.message || "Không tải được đề & lời giải.", "err"); }
+      });
       return;
     }
 
     const viewBtn = ev.target.closest("[data-view-res]");
-    if (viewBtn) { openExamResults(viewBtn.dataset.viewRes); return; }
+    if (viewBtn) {
+      await withBtnBusy(viewBtn, "Đang tải...", () => openExamResults(viewBtn.dataset.viewRes));
+      return;
+    }
     const statsBtn = ev.target.closest("[data-view-stats]");
-    if (statsBtn) { openExamStats(statsBtn.dataset.viewStats); return; }
+    if (statsBtn) {
+      await withBtnBusy(statsBtn, "Đang tải...", () => openExamStats(statsBtn.dataset.viewStats));
+      return;
+    }
     const insBtn = ev.target.closest("[data-inspect-sub]");
-    if (insBtn) { inspectSubmission(insBtn.dataset.inspectSub); return; }
+    if (insBtn) {
+      await withBtnBusy(insBtn, "Đang mở...", () => inspectSubmission(insBtn.dataset.inspectSub));
+      return;
+    }
     const delSubBtn = ev.target.closest("[data-del-sub]");
     if (delSubBtn) {
       if (authRole !== "super") {
@@ -2039,12 +2170,17 @@
       const subId = delSubBtn.dataset.delSub;
       const stuName = delSubBtn.dataset.delSubName || subId;
       if (!confirm(`Xóa kết quả bài làm của học sinh "${stuName}"? Thao tác này không thể hoàn tác.`)) return;
-      try {
-        await API.apiRequest(`/api/super/submissions/${encodeURIComponent(subId)}`, { method: "DELETE", headers: authHeaders() });
-        setBanner(`Đã xóa bài làm của học sinh "${stuName}".`, "ok");
-        if (activeResults && activeResults.exam) await openExamResults(activeResults.exam.code);
-        loadExams();
-      } catch (err) { setBanner(err.message, "err"); }
+      await withBtnBusy(delSubBtn, "...", async () => {
+        try {
+          await API.apiRequest(`/api/super/submissions/${encodeURIComponent(subId)}`, { method: "DELETE", headers: authHeaders() });
+          setBanner(`Đã xóa bài làm của học sinh "${stuName}".`, "ok");
+          if (activeResults && activeResults.exam) {
+            invalidateExamCaches(activeResults.exam.code);
+            await openExamResults(activeResults.exam.code, true);
+          }
+          loadExams();
+        } catch (err) { setBanner(err.message, "err"); }
+      });
       return;
     }
 
@@ -2055,10 +2191,15 @@
         ? `Xóa đề ${code} và toàn bộ bài nộp của học sinh?`
         : `Xóa đề nháp ${code} (chưa có bài nộp)?`;
       if (!confirm(msg)) return;
-      try {
-        await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, { method: "DELETE", headers: authHeaders() });
-        loadExams();
-      } catch (err) { setBanner(err.message, "err"); }
+      await withBtnBusy(delBtn, "Đang xóa...", async () => {
+        try {
+          await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}`, { method: "DELETE", headers: authHeaders() });
+          invalidateExamCaches(code);
+          cachedExams = cachedExams.filter((x) => x.code !== code);
+          renderExamList(cachedExams);
+          setBanner(`Đã xóa đề ${code}.`, "ok");
+        } catch (err) { setBanner(err.message, "err"); }
+      });
     }
   });
 
@@ -2845,15 +2986,14 @@
   }
 
   async function openAkEditModal(code) {
-    setBanner("Đang tải đáp án đề thi...", "info");
     try {
-      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
+      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results?view=ak`, {
         method: "GET",
         headers: authHeaders(),
       });
       const data = await resp.json();
       const ex = data.exam || {};
-      const subsCount = (data.submissions || []).length;
+      const subsCount = Number(data.submission_count != null ? data.submission_count : (data.submissions || []).length);
       const ak = ex.answer_key || {};
       akEditState = {
         code: ex.code || code,
@@ -2905,6 +3045,7 @@
       const data = await resp.json();
       const regraded = Number(data.regraded_count || 0);
       const savedCode = akEditState.code;
+      invalidateExamCaches(savedCode);
       closeAkEditModal();
       setBanner(
         regraded > 0
@@ -2913,7 +3054,7 @@
         "ok"
       );
       if (activeResults && activeResults.exam && activeResults.exam.code === savedCode) {
-        openExamResults(savedCode);
+        openExamResults(savedCode, true);
       }
       loadExams();
     } catch (err) {
