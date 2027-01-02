@@ -1250,3 +1250,31 @@ main#top .vb-card h3 {
   border-color: #7f1d1d !important;
   box-shadow: 0 3px 10px rgba(185, 28, 28, 0.45);
 }
+
+.lb-eq-tip {
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-left: 4px solid #d97706;
+  border-radius: 9px;
+  padding: 9px 12px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #78350f;
+}
+.lb-eq-tip strong { color: #92400e; }
+.lb-eq-tip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: #d97706;
+  color: #ffffff !important;
+  font-weight: 700;
+  font-size: 12.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.lb-eq-tip-link:hover { background: #b45309; }

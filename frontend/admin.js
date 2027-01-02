@@ -81,6 +81,7 @@
     btnParseDocx: document.getElementById("btnParseDocx"),
     parsedBox: document.getElementById("parsedBox"),
     parsedSummary: document.getElementById("parsedSummary"),
+    parsedMtWarn: document.getElementById("parsedMtWarn"),
     cfgTitle: document.getElementById("cfgTitle"),
     cfgSubject: document.getElementById("cfgSubject"),
     cfgGrade: document.getElementById("cfgGrade"),
@@ -409,6 +410,33 @@
     }
   }
 
+  async function checkMathTypeWarning(file) {
+    if (!els.parsedMtWarn) return;
+    els.parsedMtWarn.classList.add("hidden");
+    els.parsedMtWarn.innerHTML = "";
+    if (!file || typeof window.JSZip === "undefined") return;
+    try {
+      const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+      let mtCount = 0;
+      const docXmlFile = zip.file("word/document.xml");
+      if (docXmlFile) {
+        const xml = await docXmlFile.async("string");
+        const m = xml.match(/Equation\.DSMT|MathType/gi);
+        if (m) mtCount = m.length;
+      }
+      if (!mtCount) {
+        const oles = zip.file(/^word\/embeddings\/oleObject\d+\.bin$/i) || [];
+        mtCount = oles.length;
+      }
+      if (mtCount > 0) {
+        els.parsedMtWarn.innerHTML =
+          `<strong>Phát hiện ${mtCount} đối tượng MathType trong đề:</strong> Nên chuyển sang <strong>Word Equation (EQ)</strong> để công thức hiển thị sắc nét, thẳng hàng và tải nhanh nhất trên điện thoại của học sinh. ` +
+          `<a class="lb-eq-tip-link" href="https://tronde.chamthi.io.vn/tools/mathtype-equation" target="_blank" rel="noopener">Chuyển MathType → Equation ↗</a>`;
+        els.parsedMtWarn.classList.remove("hidden");
+      }
+    } catch (_) {}
+  }
+
   async function parseDocx() {
     const f = els.inputDocx.files && els.inputDocx.files[0];
     if (!f) {
@@ -429,6 +457,7 @@
       parsedExam = await resp.json();
       setBanner("", "info");
       renderParsedPreview();
+      checkMathTypeWarning(f);
     } catch (err) {
       const rawMsg = (err && err.message) ? String(err.message) : "";
       const isRawJsErr = err instanceof ReferenceError || err instanceof TypeError || err instanceof SyntaxError || /\b(is not defined|Cannot read properties|Unexpected token|Failed to fetch)\b/i.test(rawMsg);
@@ -850,7 +879,7 @@
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-edit-ak-code="${escapeHtml(ex.code)}" title="Sửa đáp án và tự động chấm lại bài đã nộp">Sửa ĐA</button>` : "") +
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` : "") +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="${escapeHtml(link)}">Copy link</button>` +
-        (canDelete ? `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-del-code="${escapeHtml(ex.code)}" title="Cảnh báo: Xóa vĩnh viễn đề thi và toàn bộ dữ liệu liên quan"><i class="fas fa-exclamation-triangle"></i> XÓA</button>` : "") +
+        (canDelete ? `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-del-code="${escapeHtml(ex.code)}" title="Cảnh báo: Xóa vĩnh viễn đề thi và toàn bộ dữ liệu liên quan">XÓA</button>` : "") +
         `</div></td></tr>`;
     }).join("");
   }
@@ -994,7 +1023,7 @@
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-inspect-sub="${escapeHtml(s.id)}">Xem bài</button>` +
         `<a class="lb-btn lb-btn-sm" style="text-decoration:none;" href="./?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}&gv=1" target="_blank" rel="noopener">Mở trang</a>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-copy="https://lambai.chamthi.io.vn/?de=${encodeURIComponent(exam.code)}&kq=${encodeURIComponent(s.id)}">Copy link HS</button>` +
-        (authRole === "super" ? `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-del-sub="${escapeHtml(s.id)}" data-del-sub-name="${escapeHtml(s.student_name)}" title="Cảnh báo: Xóa vĩnh viễn bài làm của học sinh"><i class="fas fa-exclamation-triangle"></i> XÓA</button>` : "") +
+        (authRole === "super" ? `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-del-sub="${escapeHtml(s.id)}" data-del-sub-name="${escapeHtml(s.student_name)}" title="Cảnh báo: Xóa vĩnh viễn bài làm của học sinh">XÓA</button>` : "") +
         `</div></td>` +
         `</tr>`;
       }).join("");
@@ -1939,7 +1968,7 @@
             `<td><div class="lb-row">` +
             `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-t-edit="${escapeHtml(t.username)}" title="Đổi tên đăng nhập, mật khẩu, họ tên, môn, liên hệ...">Đổi thông tin</button>` +
             `<button type="button" class="lb-btn lb-btn-sm" data-t-toggle="${escapeHtml(t.username)}" data-active="${t.is_active ? '1' : '0'}">${t.is_active ? "Khóa" : "Mở"}</button>` +
-            `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-t-del="${escapeHtml(t.username)}" title="Cảnh báo: Xóa tài khoản giáo viên này"><i class="fas fa-exclamation-triangle"></i> XÓA</button>` +
+            `<button type="button" class="lb-btn lb-btn-danger-solid lb-btn-sm" data-t-del="${escapeHtml(t.username)}" title="Cảnh báo: Xóa tài khoản giáo viên này">XÓA</button>` +
             `</div></td></tr>`;
         }).join("");
       }
