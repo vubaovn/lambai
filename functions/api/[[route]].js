@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d56)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d59)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d56";
+const APP_VERSION = "v1.0-b1-d59";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
@@ -914,7 +914,7 @@ export async function onRequest(context) {
         return jsonResp({ status: "created", username: uname });
       }
 
-      // PATCH /api/super/teachers/:username — toggle active or reset password
+      // PATCH /api/super/teachers/:username — rename username, toggle active, edit info, or reset password
       if (method === "PATCH" && segments.length === 3 && segments[1] === "teachers") {
         const uname = decodeURIComponent(segments[2]).trim().toLowerCase();
         const t = await env.DB.prepare("SELECT * FROM teachers WHERE username = ?").bind(uname).first();
@@ -927,10 +927,46 @@ export async function onRequest(context) {
         if (body.password && String(body.password).trim().length >= 4) {
           newHash = await hashPassword(String(body.password).trim());
         }
-        await env.DB.prepare(
-          "UPDATE teachers SET full_name = ?, subject = ?, pass_hash = ?, is_active = ? WHERE username = ?"
-        ).bind(newName, newSubj, newHash, newActive, uname).run();
-        return jsonResp({ status: "updated", username: uname });
+        let finalUname = uname;
+        if (body.new_username !== undefined) {
+          const candidate = String(body.new_username || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+          if (candidate.length < 3 || candidate === "admin") {
+            return errResp("Tên đăng nhập mới tối thiểu 3 ký tự (chữ thường/số, không dấu) và không trùng 'admin'.", 400);
+          }
+          if (candidate !== uname) {
+            const dup = await env.DB.prepare("SELECT username FROM teachers WHERE username = ?").bind(candidate).first();
+            if (dup) return errResp(`Tên đăng nhập "${candidate}" đã tồn tại.`, 409);
+            finalUname = candidate;
+          }
+        }
+        if (finalUname !== uname) {
+          await env.DB.prepare(
+            "UPDATE teachers SET username = ?, full_name = ?, subject = ?, pass_hash = ?, is_active = ? WHERE username = ?"
+          ).bind(finalUname, newName, newSubj, newHash, newActive, uname).run();
+          await env.DB.prepare(
+            "UPDATE exams SET owner_id = ? WHERE LOWER(TRIM(owner_id)) = ?"
+          ).bind(finalUname, uname).run();
+          const { results: sharedRows } = await env.DB.prepare(
+            "SELECT code, shared_with_json FROM exams WHERE shared_with_json LIKE ?"
+          ).bind(`%${uname}%`).all();
+          const updStmts = [];
+          for (const row of (sharedRows || [])) {
+            const arr = parseSharedWith(row.shared_with_json);
+            if (arr.includes(uname)) {
+              const nextArr = parseSharedWith(arr.map((u) => (u === uname ? finalUname : u)));
+              updStmts.push(
+                env.DB.prepare("UPDATE exams SET shared_with_json = ? WHERE code = ?")
+                  .bind(JSON.stringify(nextArr), row.code)
+              );
+            }
+          }
+          if (updStmts.length) await env.DB.batch(updStmts);
+        } else {
+          await env.DB.prepare(
+            "UPDATE teachers SET full_name = ?, subject = ?, pass_hash = ?, is_active = ? WHERE username = ?"
+          ).bind(newName, newSubj, newHash, newActive, uname).run();
+        }
+        return jsonResp({ status: "updated", username: finalUname, old_username: uname });
       }
 
       // DELETE /api/super/teachers/:username

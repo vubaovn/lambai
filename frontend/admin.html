@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d56" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d59" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
@@ -506,7 +506,7 @@
       </div>
     </section>
 
-    <!-- Modal Xem Kết Quả & Thống Kê -->
+    <!-- Modal Xem Kết Quả bài nộp -->
     <div id="resultsPanel" class="lb-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="resExamTitle">
       <div class="lb-modal">
         <div class="lb-modal-head no-print">
@@ -518,8 +518,6 @@
           </div>
         </div>
         <div id="resultsModalBody" class="lb-modal-body">
-          <div id="resStatsGrid" class="lb-grid-4 lb-res-stats"></div>
-
           <div class="lb-row lb-res-toolbar">
             <select id="filterResultClass" class="lb-select lb-select-compact" title="Lọc bài nộp theo lớp">
               <option value="">Tất cả lớp</option>
@@ -534,7 +532,7 @@
             <span id="resFilterInfo" class="lb-res-filter-info"></span>
           </div>
 
-          <div class="lb-table-wrap" style="margin-bottom:16px;">
+          <div class="lb-table-wrap">
             <table class="lb-table">
               <thead>
                 <tr>
@@ -553,8 +551,29 @@
               <tbody id="submissionsBody"></tbody>
             </table>
           </div>
+        </div>
+        <div class="lb-modal-footer no-print">
+          <button id="btnResultsScrollTop" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-arrow-up"></i> Lên đầu trang</button>
+          <button id="btnCloseResultsModalBottom" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+        </div>
+      </div>
+    </div>
 
-          <h3 style="margin:0 0 8px;">Thống kê tỷ lệ đúng/sai theo từng câu <span class="lb-hint" style="font-weight:500;font-size:12.5px;">(Tính theo thứ tự câu của đề gốc — chính xác cả khi bật Đảo câu)</span></h3>
+    <!-- Modal Thống Kê điểm & tỷ lệ đúng/sai từng câu -->
+    <div id="statsModal" class="lb-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
+      <div class="lb-modal">
+        <div class="lb-modal-head no-print">
+          <h3 id="statsModalTitle" class="lb-modal-title">Thống kê kết quả</h3>
+          <div class="lb-row lb-modal-actions">
+            <select id="filterStatsClass" class="lb-select lb-select-compact" title="Lọc thống kê theo lớp">
+              <option value="">Tất cả lớp</option>
+            </select>
+            <button id="btnCloseStatsModal" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+          </div>
+        </div>
+        <div id="statsModalBody" class="lb-modal-body">
+          <div id="resStatsGrid" class="lb-grid-4 lb-res-stats"></div>
+          <h3 style="margin:6px 0 8px;">Thống kê tỷ lệ đúng/sai theo từng câu <span class="lb-hint" style="font-weight:500;font-size:12.5px;">(Tính theo thứ tự câu của đề gốc — chính xác cả khi bật Đảo câu)</span></h3>
           <div class="lb-table-wrap">
             <table class="lb-table">
               <thead>
@@ -570,8 +589,8 @@
           </div>
         </div>
         <div class="lb-modal-footer no-print">
-          <button id="btnResultsScrollTop" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-arrow-up"></i> Lên đầu trang</button>
-          <button id="btnCloseResultsModalBottom" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+          <button id="btnStatsScrollTop" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-arrow-up"></i> Lên đầu trang</button>
+          <button id="btnCloseStatsModalBottom" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
         </div>
       </div>
     </div>
@@ -792,14 +811,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d56"></script>
-  <script src="admin.js?v=v10b1d56"></script>
+  <script src="api.js?v=v10b1d59"></script>
+  <script src="admin.js?v=v10b1d59"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d56",
+      ADMIN_VBD: "v1.0-b1-d59",
       HOLD_MS: 5000
     };
   </script>

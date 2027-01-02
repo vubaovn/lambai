@@ -105,6 +105,13 @@
     btnCloseResultsModal: document.getElementById("btnCloseResultsModal"),
     btnCloseResultsModalBottom: document.getElementById("btnCloseResultsModalBottom"),
     btnResultsScrollTop: document.getElementById("btnResultsScrollTop"),
+    statsModal: document.getElementById("statsModal"),
+    statsModalTitle: document.getElementById("statsModalTitle"),
+    statsModalBody: document.getElementById("statsModalBody"),
+    filterStatsClass: document.getElementById("filterStatsClass"),
+    btnCloseStatsModal: document.getElementById("btnCloseStatsModal"),
+    btnCloseStatsModalBottom: document.getElementById("btnCloseStatsModalBottom"),
+    btnStatsScrollTop: document.getElementById("btnStatsScrollTop"),
     resExamTitle: document.getElementById("resExamTitle"),
     resStatsGrid: document.getElementById("resStatsGrid"),
     filterResultClass: document.getElementById("filterResultClass"),
@@ -190,6 +197,7 @@
   function syncBodyModalLock() {
     const modals = [
       els.resultsPanel,
+      els.statsModal,
       els.subModal,
       els.passModal,
       els.examEditModal,
@@ -218,7 +226,7 @@
     if (els.filterExamOwner) els.filterExamOwner.value = "";
     if (els.teacherListBody) els.teacherListBody.innerHTML = "";
     if (els.heavyExamBody) els.heavyExamBody.innerHTML = "";
-    ["subModal", "passModal", "examEditModal", "akEditModal", "assignExamModal"].forEach((id) => {
+    ["statsModal", "subModal", "passModal", "examEditModal", "akEditModal", "assignExamModal"].forEach((id) => {
       const m = document.getElementById(id);
       if (m) m.classList.add("hidden");
     });
@@ -813,6 +821,7 @@
         `<td>${statusBadge}</td>` +
         `<td><div class="lb-row">` +
         `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-view-res="${escapeHtml(ex.code)}">Xem KQ</button>` +
+        `<button type="button" class="lb-btn lb-btn-sm" data-view-stats="${escapeHtml(ex.code)}">Thống kê</button>` +
         `<button type="button" class="lb-btn lb-btn-sm" data-preview-code="${escapeHtml(ex.code)}">Xem đề &amp; LG</button>` +
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-edit-ak-code="${escapeHtml(ex.code)}" title="Sửa đáp án và tự động chấm lại bài đã nộp">Sửa ĐA</button>` : "") +
         (canManage ? `<button type="button" class="lb-btn lb-btn-sm" data-toggle-code="${escapeHtml(ex.code)}" data-active="${isAct ? "1" : "0"}">${isAct ? "Khóa đề" : "Mở đề"}</button>` : "") +
@@ -823,7 +832,7 @@
   }
 
   async function openExamResults(code) {
-    setBanner("Đang tải bảng điểm & thống kê...", "info");
+    setBanner("Đang tải bảng điểm...", "info");
     try {
       const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
         method: "GET",
@@ -832,6 +841,21 @@
       activeResults = await resp.json();
       setBanner("", "info");
       renderResultsPanel();
+    } catch (err) {
+      setBanner(err.message, "err");
+    }
+  }
+
+  async function openExamStats(code) {
+    setBanner("Đang tải thống kê...", "info");
+    try {
+      const resp = await API.apiRequest(`/api/admin/exams/${encodeURIComponent(code)}/results`, {
+        method: "GET",
+        headers: authHeaders(),
+      }, (s) => setBanner(s, "info"));
+      activeResults = await resp.json();
+      setBanner("", "info");
+      renderStatsModal();
     } catch (err) {
       setBanner(err.message, "err");
     }
@@ -952,46 +976,122 @@
     }
   }
 
+  function populateClassFilterSelect(selEl, submissions) {
+    if (!selEl) return;
+    const prevC = selEl.value;
+    const clsMap = new Map();
+    let hasEmpty = false;
+    for (const s of (submissions || [])) {
+      const c = String(s.student_class || "").trim();
+      if (!c) { hasEmpty = true; continue; }
+      const k = c.toLowerCase();
+      if (!clsMap.has(k)) clsMap.set(k, c);
+    }
+    const clsArr = Array.from(clsMap.values()).sort((a, b) => a.localeCompare(b, "vi"));
+    selEl.innerHTML = `<option value="">Tất cả lớp (${(submissions || []).length})</option>` +
+      clsArr.map((c) => `<option value="${escapeHtml(c)}">Lớp ${escapeHtml(c)}</option>`).join("") +
+      (hasEmpty ? `<option value="__none__">Chưa ghi lớp</option>` : "");
+    if (prevC && Array.from(selEl.options).some((o) => o.value === prevC)) {
+      selEl.value = prevC;
+    } else {
+      selEl.value = "";
+    }
+  }
+
   function renderResultsPanel() {
-    const { exam, submissions, question_stats } = activeResults;
+    const { exam, submissions } = activeResults;
     els.resultsPanel.classList.remove("hidden");
     syncBodyModalLock();
     if (els.resultsModalBody) els.resultsModalBody.scrollTop = 0;
     const tagParts = [exam.subject, exam.grade ? `Khối ${exam.grade}` : ""].filter(Boolean);
     els.resExamTitle.textContent = `Kết quả: ${tagParts.length ? "[" + tagParts.join(" · ") + "] " : ""}${exam.title} (${submissions.length} bài nộp)`;
+    populateClassFilterSelect(els.filterResultClass, submissions);
+    renderFilteredSubmissionsAndStats();
+  }
 
-    if (els.filterResultClass) {
-      const prevC = els.filterResultClass.value;
-      const clsMap = new Map();
-      let hasEmpty = false;
-      for (const s of (submissions || [])) {
-        const c = String(s.student_class || "").trim();
-        if (!c) { hasEmpty = true; continue; }
-        const k = c.toLowerCase();
-        if (!clsMap.has(k)) clsMap.set(k, c);
-      }
-      const clsArr = Array.from(clsMap.values()).sort((a, b) => a.localeCompare(b, "vi"));
-      els.filterResultClass.innerHTML = `<option value="">Tất cả lớp (${submissions.length})</option>` +
-        clsArr.map((c) => `<option value="${escapeHtml(c)}">Lớp ${escapeHtml(c)}</option>`).join("") +
-        (hasEmpty ? `<option value="__none__">Chưa ghi lớp</option>` : "");
-      if (prevC && Array.from(els.filterResultClass.options).some((o) => o.value === prevC)) {
-        els.filterResultClass.value = prevC;
+  function renderStatsContent() {
+    if (!activeResults) return;
+    const { exam, submissions: allSubs, question_stats } = activeResults;
+    const clsVal = els.filterStatsClass ? els.filterStatsClass.value : "";
+    const filtered = (allSubs || []).filter((s) => {
+      if (!clsVal) return true;
+      const sc = String(s.student_class || "").trim();
+      if (clsVal === "__none__") return !sc;
+      return sc.toLowerCase() === clsVal.toLowerCase();
+    });
+    const maxS = Number((exam.scoring && exam.scoring.max_score) || 10);
+
+    if (els.resStatsGrid) {
+      if (!filtered.length) {
+        els.resStatsGrid.innerHTML =
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐIỂM TRUNG BÌNH</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">CAO NHẤT</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">THẤP NHẤT</div><div class="lb-stat-val">—</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐẠT ≥50% / ≥80%</div><div class="lb-stat-val">0 / 0</div></div>`;
       } else {
-        els.filterResultClass.value = "";
+        const scores = filtered.map((s) => Number(s.score_total || 0));
+        const avg = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2);
+        const hi = Math.max(...scores);
+        const lo = Math.min(...scores);
+        const t50 = maxS * 0.5;
+        const t80 = maxS * 0.8;
+        const c50 = scores.filter((v) => v >= t50).length;
+        const c80 = scores.filter((v) => v >= t80).length;
+        const lbl50 = maxS === 10 ? "ĐẠT ≥5 / ≥8" : `ĐẠT ≥${t50} / ≥${t80}`;
+        els.resStatsGrid.innerHTML =
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">ĐIỂM TRUNG BÌNH</div><div class="lb-stat-val" style="color:var(--lb-primary);">${avg}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">CAO NHẤT</div><div class="lb-stat-val" style="color:var(--lb-ok);">${hi}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">THẤP NHẤT</div><div class="lb-stat-val" style="color:var(--lb-err);">${lo}</div></div>` +
+          `<div class="lb-stat-box"><div class="lb-stat-lbl">${lbl50}</div><div class="lb-stat-val">${c50} / ${c80}</div></div>`;
       }
     }
 
-    renderFilteredSubmissionsAndStats();
+    const qs = (exam.questions || []);
+    let statsRows = [];
+    if (!clsVal && Array.isArray(question_stats) && question_stats.length) {
+      statsRows = question_stats;
+    } else {
+      const total = filtered.length;
+      statsRows = qs.map((q) => {
+        let correctCnt = 0;
+        for (const s of filtered) {
+          if (s.grading && s.grading.details && s.grading.details[q.id] && s.grading.details[q.id].is_correct) {
+            correctCnt += 1;
+          }
+        }
+        return {
+          id: q.id, part: q.part, number: q.number,
+          correct_count: correctCnt, wrong_count: total - correctCnt,
+          accuracy_pct: total ? Math.round((correctCnt / total) * 1000) / 10 : 0,
+        };
+      });
+    }
 
-    els.qStatsBody.innerHTML = (question_stats || []).map((st) => {
-      const cls = st.accuracy_pct >= 70 ? "lb-badge-ok" : st.accuracy_pct >= 40 ? "lb-badge-warn" : "lb-badge-err";
-      return `<tr>` +
-        `<td><strong>Phần ${st.part} — Câu ${st.number}</strong></td>` +
-        `<td>${st.correct_count}</td>` +
-        `<td>${st.wrong_count}</td>` +
-        `<td><span class="lb-badge ${cls}">${st.accuracy_pct}%</span></td>` +
-        `</tr>`;
-    }).join("");
+    if (els.qStatsBody) {
+      els.qStatsBody.innerHTML = statsRows.map((st) => {
+        const cls = st.accuracy_pct >= 70 ? "lb-badge-ok" : st.accuracy_pct >= 40 ? "lb-badge-warn" : "lb-badge-err";
+        return `<tr>` +
+          `<td><strong>Phần ${st.part} — Câu ${st.number}</strong></td>` +
+          `<td>${st.correct_count}</td>` +
+          `<td>${st.wrong_count}</td>` +
+          `<td><span class="lb-badge ${cls}">${st.accuracy_pct}%</span></td>` +
+          `</tr>`;
+      }).join("");
+    }
+  }
+
+  function renderStatsModal() {
+    const { exam, submissions } = activeResults;
+    if (!els.statsModal) return;
+    els.statsModal.classList.remove("hidden");
+    syncBodyModalLock();
+    if (els.statsModalBody) els.statsModalBody.scrollTop = 0;
+    const tagParts = [exam.subject, exam.grade ? `Khối ${exam.grade}` : ""].filter(Boolean);
+    if (els.statsModalTitle) {
+      els.statsModalTitle.textContent = `Thống kê: ${tagParts.length ? "[" + tagParts.join(" · ") + "] " : ""}${exam.title} (${submissions.length} bài nộp)`;
+    }
+    populateClassFilterSelect(els.filterStatsClass, submissions);
+    renderStatsContent();
   }
 
   function buildStudentSheetHtml(exam, sub) {
@@ -1192,6 +1292,10 @@
     if (els.resultsPanel) els.resultsPanel.classList.add("hidden");
     syncBodyModalLock();
   }
+  function closeStatsModal() {
+    if (els.statsModal) els.statsModal.classList.add("hidden");
+    syncBodyModalLock();
+  }
   function closeSubModal() {
     els.subModal.classList.add("hidden");
     syncBodyModalLock();
@@ -1230,6 +1334,21 @@
       if (ev.target === els.resultsPanel) closeResultsModal();
     });
   }
+  if (els.btnCloseStatsModal) els.btnCloseStatsModal.addEventListener("click", closeStatsModal);
+  if (els.btnCloseStatsModalBottom) els.btnCloseStatsModalBottom.addEventListener("click", closeStatsModal);
+  if (els.btnStatsScrollTop) {
+    els.btnStatsScrollTop.addEventListener("click", () => {
+      if (els.statsModalBody) els.statsModalBody.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+  if (els.statsModal) {
+    els.statsModal.addEventListener("click", (ev) => {
+      if (ev.target === els.statsModal) closeStatsModal();
+    });
+  }
+  if (els.filterStatsClass) {
+    els.filterStatsClass.addEventListener("change", renderStatsContent);
+  }
   els.subModal.addEventListener("click", (ev) => {
     if (ev.target === els.subModal) closeSubModal();
   });
@@ -1242,6 +1361,7 @@
       if (akM && !akM.classList.contains("hidden")) { closeAkEditModal(); return; }
       const asM = document.getElementById("assignExamModal");
       if (asM && !asM.classList.contains("hidden")) { closeAssignExamModal(); return; }
+      if (els.statsModal && !els.statsModal.classList.contains("hidden")) { closeStatsModal(); return; }
       if (els.resultsPanel && !els.resultsPanel.classList.contains("hidden")) { closeResultsModal(); return; }
     }
   });
@@ -1406,6 +1526,33 @@
           html += `<article class="lb-q-item">`;
           html += `<div class="lb-between lb-q-head"><span class="lb-q-num">Phần ${q.part} — Câu ${q.number}</span><span class="lb-badge lb-badge-ok">Đáp án: ${escapeHtml(String(keyTxt))}</span></div>`;
           html += `<div class="lb-q-stem">${q.stem_html}</div>`;
+          if (q.part === 1 && q.options) {
+            const corr = String((ak.part1 && ak.part1[q.id]) || "").trim().toUpperCase();
+            html += `<div class="lb-opts-p1">`;
+            ["A", "B", "C", "D"].forEach((letter) => {
+              if (q.options[letter] !== undefined) {
+                const st = letter === corr ? " correct" : "";
+                html += `<div class="lb-opt-btn${st}" style="cursor:default;"><span class="lb-opt-tag">${letter}.</span><span>${q.options[letter]}</span></div>`;
+              }
+            });
+            html += `</div>`;
+          } else if (q.part === 2 && q.options) {
+            const m = (ak.part2 && ak.part2[q.id]) || {};
+            ["a", "b", "c", "d"].forEach((letter) => {
+              if (q.options[letter] !== undefined) {
+                const val = m[letter];
+                const b = val === true
+                  ? `<span class="lb-badge lb-badge-ok">Đúng</span>`
+                  : val === false
+                    ? `<span class="lb-badge lb-badge-err">Sai</span>`
+                    : `<span class="lb-badge">—</span>`;
+                html += `<div class="lb-tf-row"><div><strong>${letter})</strong> ${q.options[letter]}</div><div>${b}</div></div>`;
+              }
+            });
+          } else if (q.part === 3) {
+            const corr3 = (ak.part3 && ak.part3[q.id]) || "—";
+            html += `<div style="margin-top:6px;font-size:13.5px;">Đáp án trả lời ngắn: <strong style="color:var(--lb-ok);">${escapeHtml(String(corr3))}</strong></div>`;
+          }
           if (sols[q.id]) {
             html += `<details open class="lb-sol-box"><summary class="lb-sol-summary">Lời giải chi tiết</summary><div class="lb-sol-body">${sols[q.id]}</div></details>`;
           }
@@ -1423,6 +1570,8 @@
 
     const viewBtn = ev.target.closest("[data-view-res]");
     if (viewBtn) { openExamResults(viewBtn.dataset.viewRes); return; }
+    const statsBtn = ev.target.closest("[data-view-stats]");
+    if (statsBtn) { openExamStats(statsBtn.dataset.viewStats); return; }
     const insBtn = ev.target.closest("[data-inspect-sub]");
     if (insBtn) { inspectSubmission(insBtn.dataset.inspectSub); return; }
     const delSubBtn = ev.target.closest("[data-del-sub]");
@@ -1535,6 +1684,7 @@
           `<td>${t.exam_count}</td>` +
           `<td>${t.is_active ? '<span class="lb-badge lb-badge-ok">Đang mở</span>' : '<span class="lb-badge lb-badge-err">Đã khóa</span>'}</td>` +
           `<td><div class="lb-row">` +
+          `<button type="button" class="lb-btn lb-btn-sm" data-t-rename="${escapeHtml(t.username)}" title="Đổi tên đăng nhập và tự động cập nhật đề &amp; phân quyền">Đổi tên ĐN</button>` +
           `<button type="button" class="lb-btn lb-btn-sm" data-t-toggle="${escapeHtml(t.username)}" data-active="${t.is_active ? '1' : '0'}">${t.is_active ? "Khóa" : "Mở"}</button>` +
           `<button type="button" class="lb-btn lb-btn-sm" data-t-reset="${escapeHtml(t.username)}">Đổi MK</button>` +
           `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-t-del="${escapeHtml(t.username)}">Xóa</button>` +
@@ -1970,6 +2120,30 @@
         await API.apiRequest(`/api/super/subjects/${encodeURIComponent(slug)}`, { method: "DELETE", headers: authHeaders() });
         setBanner(`Đã xóa môn "${sName}".`, "ok");
         loadSuperPanel();
+      } catch (err) { setBanner(err.message, "err"); }
+      return;
+    }
+    const tRen = ev.target.closest("[data-t-rename]");
+    if (tRen) {
+      const u = tRen.dataset.tRename;
+      const rawNew = prompt(`Nhập tên đăng nhập mới cho giáo viên "${u}" (chữ thường/số, tối thiểu 3 ký tự):`, u);
+      if (rawNew == null) return;
+      const cleanNew = rawNew.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+      if (cleanNew.length < 3 || cleanNew === "admin") {
+        setBanner("Tên đăng nhập mới phải có ít nhất 3 ký tự (chữ thường/số, không dấu) và không trùng 'admin'.", "err");
+        return;
+      }
+      if (cleanNew === u) return;
+      try {
+        const resp = await API.apiRequest(`/api/super/teachers/${encodeURIComponent(u)}`, {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ new_username: cleanNew }),
+        });
+        const r = await resp.json();
+        setBanner(`Đã đổi tên đăng nhập "${u}" → "${r.username}" và đồng bộ toàn bộ đề, phân quyền.`, "ok");
+        loadSuperPanel();
+        loadExams();
       } catch (err) { setBanner(err.message, "err"); }
       return;
     }
