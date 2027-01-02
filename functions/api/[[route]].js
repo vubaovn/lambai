@@ -1,11 +1,11 @@
 /**
- * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d59)
+ * Làm Bài VB — Cloudflare Worker / Pages Functions API (v1.0-b1-d60)
  * - 100% Student flow + grading + storage on Cloudflare Edge + D1 (Zero Render dependency)
  * - Multi-Teacher accounts + Super Admin Governance & D1 Cleanup Center
  * - Auto-migrates existing D1 schema safely (adds `teachers` table & `exams.owner_id`)
  */
 
-const APP_VERSION = "v1.0-b1-d59";
+const APP_VERSION = "v1.0-b1-d60";
 let _schemaReady = false;
 
 function jsonResp(data, status = 200) {
@@ -215,6 +215,10 @@ async function ensureSchema(db) {
     "ALTER TABLE exams ADD COLUMN open_at TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE exams ADD COLUMN close_at TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE exams ADD COLUMN shared_with_json TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE teachers ADD COLUMN last_login_at TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE teachers ADD COLUMN phone TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE teachers ADD COLUMN email TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE teachers ADD COLUMN note TEXT NOT NULL DEFAULT ''",
   ];
   for (const sql of alters) {
     try { await db.prepare(sql).run(); } catch (_) {}
@@ -546,6 +550,8 @@ export async function onRequest(context) {
       if (!t.is_active) {
         return errResp("Tài khoản giáo viên này đang bị tạm khóa. Liên hệ Quản trị tối cao.", 403);
       }
+      const loginAt = nowIso();
+      await env.DB.prepare("UPDATE teachers SET last_login_at = ? WHERE username = ?").bind(loginAt, t.username).run();
       return jsonResp({
         token: await makeToken(env, "teacher", t.username),
         role: "teacher",
@@ -884,7 +890,7 @@ export async function onRequest(context) {
       // GET /api/super/teachers
       if (method === "GET" && segments.length === 2 && segments[1] === "teachers") {
         const { results } = await env.DB.prepare(
-          `SELECT t.username, t.full_name, t.subject, t.is_active, t.created_at,
+          `SELECT t.username, t.full_name, t.subject, t.phone, t.email, t.note, t.is_active, t.created_at, t.last_login_at,
                   (SELECT COUNT(*) FROM exams e WHERE e.owner_id = t.username) AS exam_count
            FROM teachers t ORDER BY t.created_at DESC`
         ).all();
@@ -921,11 +927,20 @@ export async function onRequest(context) {
         if (!t) return errResp("Không tìm thấy tài khoản giáo viên.", 404);
         const body = await request.json().catch(() => ({}));
         const newActive = typeof body.is_active === "boolean" ? (body.is_active ? 1 : 0) : t.is_active;
-        const newName = body.full_name ? String(body.full_name).trim() : t.full_name;
-        const newSubj = body.subject !== undefined ? String(body.subject).trim() : t.subject;
+        const newName = body.full_name !== undefined && String(body.full_name).trim() ? String(body.full_name).trim() : t.full_name;
+        const newSubj = body.subject !== undefined ? String(body.subject).trim() : (t.subject || "");
+        const newPhone = body.phone !== undefined ? String(body.phone).trim().slice(0, 32) : (t.phone || "");
+        const newEmail = body.email !== undefined ? String(body.email).trim().slice(0, 120) : (t.email || "");
+        const newNote = body.note !== undefined ? String(body.note).trim().slice(0, 240) : (t.note || "");
         let newHash = t.pass_hash;
-        if (body.password && String(body.password).trim().length >= 4) {
-          newHash = await hashPassword(String(body.password).trim());
+        if (body.password !== undefined) {
+          const pw = String(body.password || "").trim();
+          if (pw.length > 0 && pw.length < 4) {
+            return errResp("Mật khẩu mới phải có tối thiểu 4 ký tự (hoặc để trống để giữ nguyên mật khẩu cũ).", 400);
+          }
+          if (pw.length >= 4) {
+            newHash = await hashPassword(pw);
+          }
         }
         let finalUname = uname;
         if (body.new_username !== undefined) {
@@ -941,8 +956,8 @@ export async function onRequest(context) {
         }
         if (finalUname !== uname) {
           await env.DB.prepare(
-            "UPDATE teachers SET username = ?, full_name = ?, subject = ?, pass_hash = ?, is_active = ? WHERE username = ?"
-          ).bind(finalUname, newName, newSubj, newHash, newActive, uname).run();
+            "UPDATE teachers SET username = ?, full_name = ?, subject = ?, phone = ?, email = ?, note = ?, pass_hash = ?, is_active = ? WHERE username = ?"
+          ).bind(finalUname, newName, newSubj, newPhone, newEmail, newNote, newHash, newActive, uname).run();
           await env.DB.prepare(
             "UPDATE exams SET owner_id = ? WHERE LOWER(TRIM(owner_id)) = ?"
           ).bind(finalUname, uname).run();
@@ -963,8 +978,8 @@ export async function onRequest(context) {
           if (updStmts.length) await env.DB.batch(updStmts);
         } else {
           await env.DB.prepare(
-            "UPDATE teachers SET full_name = ?, subject = ?, pass_hash = ?, is_active = ? WHERE username = ?"
-          ).bind(newName, newSubj, newHash, newActive, uname).run();
+            "UPDATE teachers SET full_name = ?, subject = ?, phone = ?, email = ?, note = ?, pass_hash = ?, is_active = ? WHERE username = ?"
+          ).bind(newName, newSubj, newPhone, newEmail, newNote, newHash, newActive, uname).run();
         }
         return jsonResp({ status: "updated", username: finalUname, old_username: uname });
       }

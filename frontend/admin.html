@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="https://cdn.chamthi.io.vn/shell/vb-shell.v1.css?v=v11b2d12" />
-  <link rel="stylesheet" href="lambai.css?v=v10b1d59" />
+  <link rel="stylesheet" href="lambai.css?v=v10b1d60" />
 </head>
 <body>
   <!-- Topbar đồng bộ hệ sinh thái Chấm Thi VB -->
@@ -457,6 +457,7 @@
                   <th>Bộ môn</th>
                   <th>Số đề</th>
                   <th>Trạng thái</th>
+                  <th>Đăng nhập gần nhất</th>
                   <th>Thao tác</th>
                 </tr>
               </thead>
@@ -609,6 +610,63 @@
         <div class="lb-modal-footer no-print">
           <button id="btnModalScrollTop" class="lb-btn lb-btn-sm" type="button"><i class="fas fa-arrow-up"></i> Lên đầu trang</button>
           <button id="btnCloseModalBottom" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Đổi thông tin Giáo viên (Quản trị tối cao) -->
+    <div id="teacherEditModal" class="lb-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="teacherEditModalTitle">
+      <div class="lb-modal lb-modal-sm">
+        <div class="lb-modal-head">
+          <h3 id="teacherEditModalTitle" class="lb-modal-title"><i class="fas fa-user-edit"></i> Đổi thông tin giáo viên</h3>
+          <button id="btnCloseTeacherEdit" class="lb-btn lb-btn-danger lb-btn-sm" type="button"><i class="fas fa-sign-out-alt"></i> Thoát</button>
+        </div>
+        <div class="lb-modal-body">
+          <div class="lb-form-stack">
+            <div>
+              <label class="lb-label" for="teUsername">Tên đăng nhập * (tự đồng bộ đề &amp; phân quyền khi đổi)</label>
+              <input id="teUsername" class="lb-input" type="text" placeholder="vd: gvtoan01" maxlength="32">
+            </div>
+            <div>
+              <label class="lb-label" for="tePassword">Mật khẩu mới (để trống nếu giữ nguyên mật khẩu cũ)</label>
+              <input id="tePassword" class="lb-input" type="text" autocomplete="new-password" placeholder="Để trống = không đổi (tối thiểu 4 ký tự nếu nhập)">
+            </div>
+            <div>
+              <label class="lb-label" for="teFullName">Họ và tên *</label>
+              <input id="teFullName" class="lb-input" type="text" placeholder="Nguyễn Văn A" maxlength="100">
+            </div>
+            <div>
+              <label class="lb-label" for="teSubject">Bộ môn / Tổ</label>
+              <input id="teSubject" class="lb-input" type="text" list="subjectDatalist" placeholder="Chọn hoặc nhập môn (VD: Toán)" maxlength="80">
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div>
+                <label class="lb-label" for="tePhone">Số điện thoại / Zalo</label>
+                <input id="tePhone" class="lb-input" type="text" placeholder="09xx..." maxlength="32">
+              </div>
+              <div>
+                <label class="lb-label" for="teEmail">Email</label>
+                <input id="teEmail" class="lb-input" type="email" placeholder="gv@truong.edu.vn" maxlength="120">
+              </div>
+            </div>
+            <div>
+              <label class="lb-label" for="teNote">Ghi chú (Chức vụ, lớp phụ trách...)</label>
+              <input id="teNote" class="lb-input" type="text" placeholder="VD: Tổ trưởng chuyên môn, dạy 10A1-10A2" maxlength="240">
+            </div>
+            <div>
+              <label class="lb-label" for="teActive">Trạng thái tài khoản</label>
+              <select id="teActive" class="lb-select">
+                <option value="1">Đang mở (cho phép đăng nhập)</option>
+                <option value="0">Đang khóa (tạm chặn đăng nhập)</option>
+              </select>
+            </div>
+            <div id="teMetaInfo" style="font-size:12px;color:var(--lb-muted);background:#f8fafc;border:1px solid var(--lb-border);border-radius:8px;padding:7px 10px;"></div>
+            <div id="teEditMsg" class="lb-banner hidden"></div>
+            <div class="lb-row" style="justify-content:flex-end;margin-top:4px;">
+              <button id="btnCancelTeacherEdit" class="lb-btn lb-btn-sm" type="button">Hủy</button>
+              <button id="btnSaveTeacherEdit" class="lb-btn lb-btn-primary lb-btn-sm" type="button">Lưu thông tin</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -811,14 +869,14 @@
   </footer>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script src="api.js?v=v10b1d59"></script>
-  <script src="admin.js?v=v10b1d59"></script>
+  <script src="api.js?v=v10b1d60"></script>
+  <script src="admin.js?v=v10b1d60"></script>
   <!-- Vỏ dùng chung & VBLayoutEngine từ cdn.chamthi.io.vn (đồng bộ sắp xếp menu + ẩn popup Zalo) -->
   <script>
     window.__VB_NOTICE_LOADED__ = true;
     window.VB_APP_VERSION_CFG = {
       DEFAULT_LABEL: "LÀM BÀI",
-      ADMIN_VBD: "v1.0-b1-d59",
+      ADMIN_VBD: "v1.0-b1-d60",
       HOLD_MS: 5000
     };
   </script>

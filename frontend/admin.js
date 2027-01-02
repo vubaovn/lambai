@@ -19,6 +19,8 @@
   let teacherDefaultSubject = "";
   let cachedExams = [];
   let editingExamCode = "";
+  let cachedTeachers = [];
+  let editingTeacherUsername = "";
 
   const els = {
     banner: document.getElementById("adminBanner"),
@@ -56,6 +58,21 @@
     tNewPass: document.getElementById("tNewPass"),
     btnCreateTeacher: document.getElementById("btnCreateTeacher"),
     teacherListBody: document.getElementById("teacherListBody"),
+    teacherEditModal: document.getElementById("teacherEditModal"),
+    teacherEditModalTitle: document.getElementById("teacherEditModalTitle"),
+    teUsername: document.getElementById("teUsername"),
+    tePassword: document.getElementById("tePassword"),
+    teFullName: document.getElementById("teFullName"),
+    teSubject: document.getElementById("teSubject"),
+    tePhone: document.getElementById("tePhone"),
+    teEmail: document.getElementById("teEmail"),
+    teNote: document.getElementById("teNote"),
+    teActive: document.getElementById("teActive"),
+    teMetaInfo: document.getElementById("teMetaInfo"),
+    teEditMsg: document.getElementById("teEditMsg"),
+    btnCloseTeacherEdit: document.getElementById("btnCloseTeacherEdit"),
+    btnCancelTeacherEdit: document.getElementById("btnCancelTeacherEdit"),
+    btnSaveTeacherEdit: document.getElementById("btnSaveTeacherEdit"),
     cleanDays: document.getElementById("cleanDays"),
     heavyExamsBody: document.getElementById("heavyExamsBody"),
     inputDocx: document.getElementById("inputDocx"),
@@ -200,6 +217,7 @@
       els.statsModal,
       els.subModal,
       els.passModal,
+      els.teacherEditModal,
       els.examEditModal,
       document.getElementById("akEditModal"),
       document.getElementById("assignExamModal"),
@@ -216,6 +234,8 @@
     allSubjects = [];
     teacherDefaultSubject = "";
     editingExamCode = "";
+    cachedTeachers = [];
+    editingTeacherUsername = "";
     akEditState = null;
     assignExamState = null;
     if (els.examListBody) els.examListBody.innerHTML = "";
@@ -226,7 +246,7 @@
     if (els.filterExamOwner) els.filterExamOwner.value = "";
     if (els.teacherListBody) els.teacherListBody.innerHTML = "";
     if (els.heavyExamBody) els.heavyExamBody.innerHTML = "";
-    ["statsModal", "subModal", "passModal", "examEditModal", "akEditModal", "assignExamModal"].forEach((id) => {
+    ["statsModal", "subModal", "passModal", "teacherEditModal", "examEditModal", "akEditModal", "assignExamModal"].forEach((id) => {
       const m = document.getElementById(id);
       if (m) m.classList.add("hidden");
     });
@@ -1304,6 +1324,93 @@
     if (els.passModal) els.passModal.classList.add("hidden");
     syncBodyModalLock();
   }
+  function closeTeacherEditModal() {
+    if (els.teacherEditModal) els.teacherEditModal.classList.add("hidden");
+    editingTeacherUsername = "";
+    syncBodyModalLock();
+  }
+  function openTeacherEditModal(username) {
+    const t = cachedTeachers.find((x) => x.username === username);
+    if (!t || !els.teacherEditModal) return;
+    editingTeacherUsername = t.username;
+    if (els.teacherEditModalTitle) els.teacherEditModalTitle.innerHTML = `<i class="fas fa-user-edit"></i> Đổi thông tin: ${escapeHtml(t.username)}`;
+    if (els.teUsername) els.teUsername.value = t.username || "";
+    if (els.tePassword) els.tePassword.value = "";
+    if (els.teFullName) els.teFullName.value = t.full_name || "";
+    if (els.teSubject) els.teSubject.value = t.subject || "";
+    if (els.tePhone) els.tePhone.value = t.phone || "";
+    if (els.teEmail) els.teEmail.value = t.email || "";
+    if (els.teNote) els.teNote.value = t.note || "";
+    if (els.teActive) els.teActive.value = t.is_active ? "1" : "0";
+    if (els.teMetaInfo) {
+      const createdTxt = t.created_at ? formatDateTimeVN(t.created_at) : "—";
+      const lastTxt = t.last_login_at ? formatDateTimeVN(t.last_login_at) : "Chưa đăng nhập";
+      els.teMetaInfo.innerHTML = `Ngày tạo: <strong>${escapeHtml(createdTxt)}</strong> · Đăng nhập gần nhất: <strong>${escapeHtml(lastTxt)}</strong> · Số đề: <strong>${t.exam_count || 0}</strong>`;
+    }
+    if (els.teEditMsg) { els.teEditMsg.className = "lb-banner hidden"; els.teEditMsg.textContent = ""; }
+    els.teacherEditModal.classList.remove("hidden");
+    syncBodyModalLock();
+    if (els.teUsername) els.teUsername.focus();
+  }
+  async function saveTeacherEdit() {
+    if (!editingTeacherUsername) return;
+    const setTeMsg = (msg, kind) => {
+      if (!els.teEditMsg) return;
+      if (!msg) { els.teEditMsg.className = "lb-banner hidden"; els.teEditMsg.textContent = ""; return; }
+      els.teEditMsg.className = `lb-banner lb-banner-${kind || "err"}`;
+      els.teEditMsg.textContent = msg;
+    };
+    const rawU = (els.teUsername ? els.teUsername.value : "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+    const pw = (els.tePassword ? els.tePassword.value : "").trim();
+    const fullName = (els.teFullName ? els.teFullName.value : "").trim();
+    const subject = (els.teSubject ? els.teSubject.value : "").trim();
+    const phone = (els.tePhone ? els.tePhone.value : "").trim();
+    const email = (els.teEmail ? els.teEmail.value : "").trim();
+    const note = (els.teNote ? els.teNote.value : "").trim();
+    const isActive = els.teActive ? els.teActive.value === "1" : true;
+    if (rawU.length < 3 || rawU === "admin") {
+      setTeMsg("Tên đăng nhập tối thiểu 3 ký tự (chữ thường/số, không dấu) và không trùng 'admin'.", "err");
+      return;
+    }
+    if (!fullName) {
+      setTeMsg("Vui lòng nhập Họ và tên giáo viên.", "err");
+      return;
+    }
+    if (pw.length > 0 && pw.length < 4) {
+      setTeMsg("Mật khẩu mới tối thiểu 4 ký tự (hoặc để trống để giữ nguyên mật khẩu cũ).", "err");
+      return;
+    }
+    const payload = {
+      new_username: rawU,
+      full_name: fullName,
+      subject,
+      phone,
+      email,
+      note,
+      is_active: isActive,
+    };
+    if (pw.length >= 4) payload.password = pw;
+    if (els.btnSaveTeacherEdit) els.btnSaveTeacherEdit.disabled = true;
+    try {
+      const resp = await API.apiRequest(`/api/super/teachers/${encodeURIComponent(editingTeacherUsername)}`, {
+        method: "PATCH",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload),
+      });
+      const r = await resp.json();
+      const oldU = editingTeacherUsername;
+      closeTeacherEditModal();
+      const renamedNote = r.username && r.username !== oldU ? ` (đổi tên ĐN "${oldU}" → "${r.username}" & đồng bộ đề)` : "";
+      const pwNote = pw.length >= 4 ? " · đã đổi mật khẩu" : "";
+      setBanner(`Đã cập nhật thông tin giáo viên "${r.username || oldU}"${renamedNote}${pwNote}.`, "ok");
+      loadSuperPanel();
+      loadExams();
+    } catch (err) {
+      setTeMsg(err.message || "Không thể lưu thông tin giáo viên.", "err");
+    } finally {
+      if (els.btnSaveTeacherEdit) els.btnSaveTeacherEdit.disabled = false;
+    }
+  }
   function closeExamEditModal() {
     if (els.examEditModal) els.examEditModal.classList.add("hidden");
     editingExamCode = "";
@@ -1349,6 +1456,14 @@
   if (els.filterStatsClass) {
     els.filterStatsClass.addEventListener("change", renderStatsContent);
   }
+  if (els.btnCloseTeacherEdit) els.btnCloseTeacherEdit.addEventListener("click", closeTeacherEditModal);
+  if (els.btnCancelTeacherEdit) els.btnCancelTeacherEdit.addEventListener("click", closeTeacherEditModal);
+  if (els.btnSaveTeacherEdit) els.btnSaveTeacherEdit.addEventListener("click", saveTeacherEdit);
+  if (els.teacherEditModal) {
+    els.teacherEditModal.addEventListener("click", (ev) => {
+      if (ev.target === els.teacherEditModal) closeTeacherEditModal();
+    });
+  }
   els.subModal.addEventListener("click", (ev) => {
     if (ev.target === els.subModal) closeSubModal();
   });
@@ -1356,6 +1471,7 @@
     if (ev.key === "Escape") {
       if (els.subModal && !els.subModal.classList.contains("hidden")) { closeSubModal(); return; }
       if (els.passModal && !els.passModal.classList.contains("hidden")) { closePassModal(); return; }
+      if (els.teacherEditModal && !els.teacherEditModal.classList.contains("hidden")) { closeTeacherEditModal(); return; }
       if (els.examEditModal && !els.examEditModal.classList.contains("hidden")) { closeExamEditModal(); return; }
       const akM = document.getElementById("akEditModal");
       if (akM && !akM.classList.contains("hidden")) { closeAkEditModal(); return; }
@@ -1674,21 +1790,28 @@
         `<div class="lb-stat-box"><div style="font-size:12px;color:var(--lb-muted);">DUNG LƯỢNG D1</div><div style="font-size:18px;font-weight:800;color:var(--lb-accent);">${fmtKB(st.total_bytes)} / 5 GB (${pct}%)</div></div>`;
 
       const list = tc.teachers || [];
+      cachedTeachers = list;
       if (!list.length) {
-        els.teacherListBody.innerHTML = `<tr><td colspan="6" style="color:var(--lb-muted);">Chưa có tài khoản giáo viên nào. Hãy tạo tài khoản ở khung trên.</td></tr>`;
+        els.teacherListBody.innerHTML = `<tr><td colspan="7" style="color:var(--lb-muted);">Chưa có tài khoản giáo viên nào. Hãy tạo tài khoản ở khung trên.</td></tr>`;
       } else {
-        els.teacherListBody.innerHTML = list.map((t) => `<tr>` +
-          `<td><code>${escapeHtml(t.username)}</code></td>` +
-          `<td><strong>${escapeHtml(t.full_name)}</strong></td>` +
-          `<td>${escapeHtml(t.subject)}</td>` +
-          `<td>${t.exam_count}</td>` +
-          `<td>${t.is_active ? '<span class="lb-badge lb-badge-ok">Đang mở</span>' : '<span class="lb-badge lb-badge-err">Đã khóa</span>'}</td>` +
-          `<td><div class="lb-row">` +
-          `<button type="button" class="lb-btn lb-btn-sm" data-t-rename="${escapeHtml(t.username)}" title="Đổi tên đăng nhập và tự động cập nhật đề &amp; phân quyền">Đổi tên ĐN</button>` +
-          `<button type="button" class="lb-btn lb-btn-sm" data-t-toggle="${escapeHtml(t.username)}" data-active="${t.is_active ? '1' : '0'}">${t.is_active ? "Khóa" : "Mở"}</button>` +
-          `<button type="button" class="lb-btn lb-btn-sm" data-t-reset="${escapeHtml(t.username)}">Đổi MK</button>` +
-          `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-t-del="${escapeHtml(t.username)}">Xóa</button>` +
-          `</div></td></tr>`).join("");
+        els.teacherListBody.innerHTML = list.map((t) => {
+          const lastLoginTxt = t.last_login_at
+            ? `<span style="font-size:12px;white-space:nowrap;">${escapeHtml(formatDateTimeVN(t.last_login_at))}</span>`
+            : `<span style="font-size:12px;color:var(--lb-muted);font-style:italic;">Chưa đăng nhập</span>`;
+          const subLine = [t.phone, t.note].filter(Boolean).map((x) => escapeHtml(x)).join(" · ");
+          return `<tr>` +
+            `<td><code>${escapeHtml(t.username)}</code></td>` +
+            `<td><strong>${escapeHtml(t.full_name)}</strong>${subLine ? `<div style="font-size:11.5px;color:var(--lb-muted);">${subLine}</div>` : ""}</td>` +
+            `<td>${escapeHtml(t.subject || "—")}</td>` +
+            `<td>${t.exam_count || 0}</td>` +
+            `<td>${t.is_active ? '<span class="lb-badge lb-badge-ok">Đang mở</span>' : '<span class="lb-badge lb-badge-err">Đã khóa</span>'}</td>` +
+            `<td>${lastLoginTxt}</td>` +
+            `<td><div class="lb-row">` +
+            `<button type="button" class="lb-btn lb-btn-primary lb-btn-sm" data-t-edit="${escapeHtml(t.username)}" title="Đổi tên đăng nhập, mật khẩu, họ tên, môn, liên hệ...">Đổi thông tin</button>` +
+            `<button type="button" class="lb-btn lb-btn-sm" data-t-toggle="${escapeHtml(t.username)}" data-active="${t.is_active ? '1' : '0'}">${t.is_active ? "Khóa" : "Mở"}</button>` +
+            `<button type="button" class="lb-btn lb-btn-danger lb-btn-sm" data-t-del="${escapeHtml(t.username)}">Xóa</button>` +
+            `</div></td></tr>`;
+        }).join("");
       }
 
       const heavy = st.heavy_exams || [];
@@ -2123,28 +2246,9 @@
       } catch (err) { setBanner(err.message, "err"); }
       return;
     }
-    const tRen = ev.target.closest("[data-t-rename]");
-    if (tRen) {
-      const u = tRen.dataset.tRename;
-      const rawNew = prompt(`Nhập tên đăng nhập mới cho giáo viên "${u}" (chữ thường/số, tối thiểu 3 ký tự):`, u);
-      if (rawNew == null) return;
-      const cleanNew = rawNew.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
-      if (cleanNew.length < 3 || cleanNew === "admin") {
-        setBanner("Tên đăng nhập mới phải có ít nhất 3 ký tự (chữ thường/số, không dấu) và không trùng 'admin'.", "err");
-        return;
-      }
-      if (cleanNew === u) return;
-      try {
-        const resp = await API.apiRequest(`/api/super/teachers/${encodeURIComponent(u)}`, {
-          method: "PATCH",
-          headers: authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ new_username: cleanNew }),
-        });
-        const r = await resp.json();
-        setBanner(`Đã đổi tên đăng nhập "${u}" → "${r.username}" và đồng bộ toàn bộ đề, phân quyền.`, "ok");
-        loadSuperPanel();
-        loadExams();
-      } catch (err) { setBanner(err.message, "err"); }
+    const tEdit = ev.target.closest("[data-t-edit]");
+    if (tEdit) {
+      openTeacherEditModal(tEdit.dataset.tEdit);
       return;
     }
     const tTog = ev.target.closest("[data-t-toggle]");
